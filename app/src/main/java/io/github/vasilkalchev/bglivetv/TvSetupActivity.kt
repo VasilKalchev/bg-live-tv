@@ -1,0 +1,26 @@
+package io.github.vasilkalchev.bglivetv
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.TextView
+
+/** Opened by the TV's channel app when the user adds this app as a channel source. */
+class TvSetupActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(TextView(this).apply {
+            text = "Adding channels…"
+            textSize = 24f
+            gravity = Gravity.CENTER
+        })
+        Thread {
+            val result = runCatching { TvChannelSync.sync(this, updateChannels = true) }
+            GuideSyncJob.schedule(this)
+            runOnUiThread {
+                setResult(if (result.isSuccess) RESULT_OK else RESULT_CANCELED)
+                finish()
+            }
+        }.start()
+    }
+}
