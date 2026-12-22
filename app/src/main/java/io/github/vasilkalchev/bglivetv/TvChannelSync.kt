@@ -49,13 +49,15 @@ object TvChannelSync {
 
     /**
      * [sync] on a background thread. Calls queue up, and a queued call finds the guide fresh and skips it.
-     * [onDone] runs on that thread afterwards, whether the sync worked or not.
+     * [onDone] runs on that thread afterwards, whether the sync worked or not. The video formats are
+     * measured last, because that loads a bit of every channel.
      */
     fun syncInBackground(context: Context, updateChannels: Boolean, onDone: (() -> Unit)? = null) {
         val app = context.applicationContext
         background.execute {
             runCatching { sync(app, updateChannels) }.onFailure { Log.w(TAG, "sync failed", it) }
             onDone?.invoke()
+            runCatching { updateVideoFormats(app) }.onFailure { Log.w(TAG, "video formats failed", it) }
         }
     }
 
@@ -156,6 +158,7 @@ object TvChannelSync {
                 // guide and info bar only load logos for its internet type. Elsewhere use the standard value.
                 put(TvContract.Channels.COLUMN_SERVICE_TYPE, if (isTcl) TCL_IP_SERVICE_TYPE else TvContract.Channels.SERVICE_TYPE_AUDIO_VIDEO)
                 put(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_DATA, channel.name.toByteArray())
+                VideoFormats.saved(context, channel.name)?.let { put(TvContract.Channels.COLUMN_VIDEO_FORMAT, it) }
             }
             val id = leftover.remove(channel.name)?.also {
                 resolver.update(TvContract.buildChannelUri(it), values, null, null)
@@ -166,6 +169,23 @@ object TvChannelSync {
         leftover.values.forEach { resolver.delete(TvContract.buildChannelUri(it), null, null) }
         Log.i(TAG, "wrote ${ids.size} channels for $inputId")
         return ids
+    }
+
+    /** Measures the channels whose format is missing or old, and writes it to their rows. Blocking. */
+    private fun updateVideoFormats(context: Context) {
+        if (channelIds(context).isEmpty()) return // no TV database
+        for (channel in tvChannels(context)) {
+            if (!VideoFormats.isDue(context, channel.name)) continue
+            try {
+                val format = VideoFormats.measure(context, channel)
+                val id = channelIds(context)[channel.name] ?: continue
+                val values = ContentValues().apply { put(TvContract.Channels.COLUMN_VIDEO_FORMAT, format) }
+                context.contentResolver.update(TvContract.buildChannelUri(id), values, null, null)
+                Log.i(TAG, "${channel.name}: $format")
+            } catch (e: Exception) {
+                Log.w(TAG, "video format of ${channel.name} failed: $e")
+            }
+        }
     }
 
     /**

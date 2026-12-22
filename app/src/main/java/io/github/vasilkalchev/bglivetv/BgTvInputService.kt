@@ -63,7 +63,10 @@ class BgTvInputService : TvInputService() {
                         Log.w(TAG, "playback error: ${error.errorCodeName}")
                         // Usually an expired token or a live-window slip: resolve again.
                         val channel = channel ?: return
-                        if (retries++ < 3) main.postDelayed({ start(channel, fresh = true) }, 2_000L * retries)
+                        val id = request
+                        if (retries++ < 3) main.postDelayed(
+                            { if (id == request) start(channel, fresh = true) }, 2_000L * retries,
+                        )
                         else notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN)
                     }
                 })
@@ -72,6 +75,7 @@ class BgTvInputService : TvInputService() {
         private var request = 0
         private var retries = 0
         private var prefetchedFor = 0 // the [request] whose neighbours were prefetched
+        private val refreshToken = Runnable { channel?.let(::refresh) }
 
         override fun onTune(channelUri: Uri): Boolean {
             val name = context.contentResolver.query(
@@ -92,6 +96,7 @@ class BgTvInputService : TvInputService() {
 
         private fun start(channel: Channel, fresh: Boolean = false) {
             val id = ++request
+            main.removeCallbacks(refreshToken)
             notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING)
             player.stop()
             http.setDefaultRequestProperties(
@@ -103,16 +108,40 @@ class BgTvInputService : TvInputService() {
                 }
                 main.post {
                     if (id != request) return@post
-                    result.onSuccess { stream ->
-                        // A prefetched variant playlist saves loading the master playlist first.
-                        val url = StreamCache.cachedVariant(stream)?.takeIf { it.standalone }?.url ?: stream.url
-                        player.setMediaItem(
-                            MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
-                        )
-                        player.prepare()
-                    }.onFailure {
+                    result.onSuccess { stream -> play(channel, stream) }.onFailure {
                         Log.w(TAG, "could not resolve ${channel.name}: ${it.message}")
                         notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN)
+                    }
+                }
+            }
+        }
+
+        private fun play(channel: Channel, stream: Stream) {
+            // A prefetched variant playlist saves loading the master playlist first.
+            val url = StreamCache.cachedVariant(stream)?.takeIf { it.standalone }?.url ?: stream.url
+            player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+            player.prepare()
+            StreamCache.refreshDelayMs(channel, stream)?.let { main.postDelayed(refreshToken, it) }
+        }
+
+        /**
+         * Swaps in a stream with a new token shortly before the current one expires. The old stream
+         * plays on until the new one is resolved, and if that fails it is tried again a minute later.
+         */
+        private fun refresh(channel: Channel) {
+            val id = request
+            io.execute {
+                val result = runCatching {
+                    StreamCache.refresh(channel).also { StreamCache.variant(it, channel.pageReferer) }
+                }
+                main.post {
+                    if (id != request) return@post
+                    result.onSuccess { stream ->
+                        Log.i(TAG, "new token for ${channel.name}")
+                        play(channel, stream)
+                    }.onFailure {
+                        Log.w(TAG, "token refresh for ${channel.name} failed: ${it.message}")
+                        main.postDelayed(refreshToken, REFRESH_RETRY_MS)
                     }
                 }
             }
@@ -148,5 +177,6 @@ class BgTvInputService : TvInputService() {
 
     private companion object {
         const val TAG = "BgTvInputService"
+        const val REFRESH_RETRY_MS = 60_000L
     }
 }

@@ -122,6 +122,7 @@ class GridActivity : Activity() {
                 view.findViewById<TextView>(R.id.label).text = "${i + 1}  ${channels[i].name}"
                 view.setOnFocusChangeListener { _, has -> if (has) onFocus(i) }
                 view.setOnClickListener { open(i) }
+                showLogo(tile)
                 tiles += tile
                 row.addView(view)
             }
@@ -167,6 +168,7 @@ class GridActivity : Activity() {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(10_000)
         // The tiles are small: the lowest variant is enough and saves bandwidth and decoder time.
+        // Channels with one playlist per quality have a separate address for it (lowQualityUrl).
         val trackSelector = DefaultTrackSelector(this).apply {
             setParameters(
                 buildUponParameters()
@@ -189,8 +191,8 @@ class GridActivity : Activity() {
                 val t = slot.tile ?: return
                 t.firstFrameAt = SystemClock.elapsedRealtime()
                 t.error = null
-                // The snapshot player stays hidden behind the old snapshot until it is copied.
-                if (slot === live) t.image.visibility = View.GONE
+                // The snapshot player stays hidden behind the old snapshot (if there is one) until it is copied.
+                if (slot === live || t.snapshotAt == 0L) t.image.visibility = View.GONE
             }
 
             override fun onPlayerError(error: PlaybackException) = onSlotError(slot, error)
@@ -227,6 +229,7 @@ class GridActivity : Activity() {
         val slot = tile.slot ?: return
         if (snapshot && tile.firstFrameAt > 0) {
             (tile.video.videoSurfaceView as? TextureView)?.takeIf { it.width > 0 }?.bitmap?.let {
+                tile.image.setPadding(0, 0, 0, 0)
                 tile.image.setImageBitmap(it)
                 tile.snapshotAt = SystemClock.elapsedRealtime()
             }
@@ -306,7 +309,11 @@ class GridActivity : Activity() {
         io.execute {
             val result = runCatching {
                 val config = channel.dai
-                if (config != null) (session ?: error("closed")).newSession(config) else StreamResolver.resolve(channel)
+                when {
+                    config != null -> (session ?: error("closed")).newSession(config)
+                    channel.lowQualityUrl != null -> Stream(channel.lowQualityUrl, 0L)
+                    else -> StreamResolver.resolve(channel)
+                }
             }
             result.onSuccess { streams[index] = it to System.currentTimeMillis() }
             main.post { if (!isDestroyed) done(result) }
@@ -314,6 +321,13 @@ class GridActivity : Activity() {
     }
 
     // ---- UI ----
+
+    /** The channel's logo stands in for the picture until the tile has one. */
+    private fun showLogo(tile: Tile) = ChannelLogos.load(this, tile.channel.name) {
+        if (tile.snapshotAt > 0) return@load
+        tile.image.setPadding(dp(24), dp(12), dp(24), dp(12))
+        tile.image.setImageBitmap(it)
+    }
 
     private fun onFocus(index: Int) {
         focused = index

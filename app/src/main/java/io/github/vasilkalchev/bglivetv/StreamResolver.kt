@@ -22,6 +22,8 @@ data class Channel(
     val dai: DaiConfig? = null,
     /** Set for channels with a fixed, untokenized HLS URL on their own site instead of the i.cdn.bg player. */
     val directUrl: String? = null,
+    /** A smaller version of [directUrl] for the grid, for sites that don't list their variants in one playlist. */
+    val lowQualityUrl: String? = null,
 )
 
 /** Resolved stream: the tokenized HLS URL and when its token expires (epoch ms, 0 if unknown). */
@@ -66,8 +68,9 @@ object StreamResolver {
         ),
         Channel(
             "City TV", "", pageReferer = "https://www.city.bg/",
-            // city.bg/live plays 3.m3u8 (720p); 1.m3u8 is the same feed in 1080p50.
+            // city.bg/live plays 3.m3u8 (720p); 1.m3u8 is the same feed in 1080p50, 2.m3u8 in 576p50.
             directUrl = "https://tv.city.bg/play/tshls/citytv/1.m3u8",
+            lowQualityUrl = "https://tv.city.bg/play/tshls/citytv/2.m3u8",
         ),
         Channel(
             "DSTV", "", pageReferer = "https://dstv-bg.com/",

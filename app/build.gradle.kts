@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.vasilkalchev.bglivetv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.14"
+        versionCode = 17
+        versionName = "1.15"
     }
 
     buildTypes {
@@ -35,7 +35,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-inspector:$media3") // measures the channels' video format
     // bTV's live stream is a Google DAI (Cloud Video Stitcher) session with ads stitched in.
     implementation("com.google.ads.interactivemedia.v3:interactivemedia:3.40.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    testImplementation("junit:junit:4.13.2")
 }

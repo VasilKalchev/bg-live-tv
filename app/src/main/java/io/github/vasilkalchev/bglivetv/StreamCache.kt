@@ -82,12 +82,22 @@ object StreamCache {
         }
     }
 
+    /**
+     * How long to play [stream] before swapping in a fresh one: until shortly before its token
+     * expires. Null for channels with a fixed URL, which has no token.
+     */
+    fun refreshDelayMs(channel: Channel, stream: Stream, now: Long = System.currentTimeMillis()): Long? = when {
+        channel.directUrl != null -> null
+        stream.expiresAtMs > now -> (stream.expiresAtMs - now - REFRESH_BEFORE_EXPIRY_MS).coerceAtLeast(60_000L)
+        else -> UNKNOWN_EXPIRY_REFRESH_MS
+    }
+
     private fun key(channel: Channel, subtitles: Boolean) =
         Key(channel.name, subtitles && channel.subtitledPlayerId != null)
 
     private fun usable(entry: Entry): Boolean {
         val now = System.currentTimeMillis()
-        // Leave enough time that the player's own refresh (10 minutes before expiry) still happens.
+        // Leave enough time that the refresh before expiry ([refreshDelayMs]) still happens.
         return if (entry.stream.expiresAtMs > 0) entry.stream.expiresAtMs - now > MIN_TOKEN_LEFT_MS
         else now - entry.resolvedAtMs < MAX_UNKNOWN_AGE_MS
     }
@@ -130,6 +140,8 @@ object StreamCache {
     }
 
     private const val TAG = "StreamCache"
+    private const val REFRESH_BEFORE_EXPIRY_MS = 10 * 60_000L
+    private const val UNKNOWN_EXPIRY_REFRESH_MS = 4 * 60 * 60_000L
     private const val MIN_TOKEN_LEFT_MS = 15 * 60_000L
     private const val MAX_UNKNOWN_AGE_MS = 30 * 60_000L
     /** Variant URLs point at one edge server; go back through the load balancer now and then. */

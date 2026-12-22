@@ -19,6 +19,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -58,6 +59,8 @@ class MainActivity : Activity() {
 
     private lateinit var playerView: PlayerView
     private lateinit var loading: ProgressBar
+    private lateinit var loadingScreen: View
+    private lateinit var logo: ImageView
     private lateinit var badge: TextView
     private lateinit var errorText: TextView
     private lateinit var statsView: TextView
@@ -92,6 +95,7 @@ class MainActivity : Activity() {
     private var liveAdNoticeShown = false
     private var current = 0
     private var request = 0 // bumps on every channel load; stale results are dropped
+    private var waitingForPicture = false // from a channel change until the first frame
     private var retries = 0
     private var prefetchedFor = 0 // the [request] whose neighbours were prefetched
 
@@ -132,8 +136,11 @@ class MainActivity : Activity() {
         TvChannelSync.syncInBackground(this, updateChannels = true) { main.post(::checkHiddenTvChannels) }
         GuideSyncJob.schedule(this)
         channels = ChannelOrder.channels(this)
+        ChannelLogos.preload(this, channels.map { it.name })
         playerView = findViewById(R.id.player_view)
         loading = findViewById(R.id.loading)
+        loadingScreen = findViewById(R.id.loading_screen)
+        logo = findViewById(R.id.logo)
         badge = findViewById(R.id.channel_badge)
         errorText = findViewById(R.id.error_text)
         statsView = findViewById(R.id.stats)
@@ -317,6 +324,8 @@ class MainActivity : Activity() {
                         }
                     }
 
+                    override fun onRenderedFirstFrame() = hideLogo()
+
                     override fun onPositionDiscontinuity(
                         oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
                     ) = updateMediaSession()
@@ -391,6 +400,7 @@ class MainActivity : Activity() {
         loading.visibility = View.VISIBLE
         val id = ++request
         val channel = channels[index]
+        if (showBadge) showLogo(channel) // not when the same channel reloads
         val subs = subtitlesActive()
         lastCueAtMs = 0
         adPlaying = false
@@ -433,6 +443,27 @@ class MainActivity : Activity() {
                     .onFailure { scheduleRetry("Could not load ${channel.name}: ${it.message}") }
             }
         }
+    }
+
+    /**
+     * Covers the previous channel's last picture with the new channel's logo until its first frame.
+     * Without a logo only the spinner shows.
+     */
+    private fun showLogo(channel: Channel) {
+        waitingForPicture = true
+        loadingScreen.setBackgroundColor(0xFF000000.toInt())
+        logo.visibility = View.GONE
+        ChannelLogos.load(this, channel.name) {
+            if (!waitingForPicture || channels[current].name != channel.name) return@load
+            logo.setImageBitmap(it)
+            logo.visibility = View.VISIBLE
+        }
+    }
+
+    private fun hideLogo() {
+        waitingForPicture = false
+        loadingScreen.background = null
+        logo.visibility = View.GONE
     }
 
     /** Reloads the current channel with a new stream URL instead of a cached one. */
@@ -479,13 +510,7 @@ class MainActivity : Activity() {
         p.prepare()
         p.play()
         // Swap in a fresh token shortly before the current one expires.
-        val now = System.currentTimeMillis()
-        val delay = if (stream.expiresAtMs > now) {
-            (stream.expiresAtMs - now - 10 * 60_000L).coerceAtLeast(60_000L)
-        } else {
-            4 * 60 * 60_000L
-        }
-        main.postDelayed(refreshToken, delay)
+        StreamCache.refreshDelayMs(channels[current], stream)?.let { main.postDelayed(refreshToken, it) }
     }
 
     private fun scheduleRetry(message: String) {
