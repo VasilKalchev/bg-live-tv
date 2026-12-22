@@ -47,33 +47,33 @@ object EpgSources {
     private const val OPEN_EPG = "https://www.open-epg.com/files/bulgaria2.xml.gz"
     private const val EPG_SHARE = "https://epgshare01.online/epgshare01/epg_ripper_BG1.xml.gz"
     private const val IPTV_EPG = "https://iptv-epg.org/files/epg-bg.xml.gz"
-    private const val DIR_LOGOS = "https://static.dir.bg/images/tv/logos"
+    // 512 px wide logos drawn for dark backgrounds, from one commit so they can't change or go.
+    private const val LOGOS = "https://raw.githubusercontent.com/tv-logo/tv-logos/56fabf1138bf822a6357c8389d273f57e46ddf51/countries"
 
     /** Keyed by [Channel.name]. */
     val meta = mapOf(
-        "BNT 1" to ChannelMeta("БНТ 1 HD.bg", "БНТ1.bg", "БНТ1.bg", "$DIR_LOGOS/BNT1.png"),
-        "BNT 2" to ChannelMeta("БНТ 2 HD.bg", "БНТ2.bg", "БНТ2.bg", "$DIR_LOGOS/BNT2.png"),
-        "BNT 3" to ChannelMeta("БНТ 3 HD.bg", "БНТ.HD.bg", "БНТ.bg", "$DIR_LOGOS/BNTH.png"),
-        "BNT 4" to ChannelMeta("БНТ 4 HD.bg", "БНТ.Свят.bg", "БНТСвят.bg", "$DIR_LOGOS/BNTW.png"),
-        "Nova" to ChannelMeta("NOVA HD.bg", "Нова.телевизия.bg", "Нователевизия.bg", "$DIR_LOGOS/BNTV.png"),
-        "Nova News" to ChannelMeta("Nova News HD.bg", "NOVANEWS.bg", "NOVANEWS.bg", "$DIR_LOGOS/BKA3.png"),
-        "bTV" to ChannelMeta("bTV HD.bg", "bTV.bg", "bTV.bg", "$DIR_LOGOS/BBTV.png"),
+        "BNT 1" to ChannelMeta("БНТ 1 HD.bg", "БНТ1.bg", "БНТ1.bg", "$LOGOS/bulgaria/bnt-1-bg.png"),
+        "BNT 2" to ChannelMeta("БНТ 2 HD.bg", "БНТ2.bg", "БНТ2.bg", "$LOGOS/bulgaria/bnt-2-bg.png"),
+        "BNT 3" to ChannelMeta("БНТ 3 HD.bg", "БНТ.HD.bg", "БНТ.bg", "$LOGOS/bulgaria/bnt-3-bg.png"),
+        "BNT 4" to ChannelMeta("БНТ 4 HD.bg", "БНТ.Свят.bg", "БНТСвят.bg", "$LOGOS/bulgaria/bnt-4-bg.png"),
+        "Nova" to ChannelMeta("NOVA HD.bg", "Нова.телевизия.bg", "Нователевизия.bg", "$LOGOS/bulgaria/nova-bg.png"),
+        "Nova News" to ChannelMeta("Nova News HD.bg", "NOVANEWS.bg", "NOVANEWS.bg", "$LOGOS/bulgaria/nova-news-bg.png"),
+        "bTV" to ChannelMeta("bTV HD.bg", "bTV.bg", "bTV.bg", "$LOGOS/bulgaria/btv-bg.png"),
         "Bulgaria ON AIR" to ChannelMeta(
-            "BulgariaOnAir HD.bg", "България.он.еър.bg", "Българияонеър.bg", "$DIR_LOGOS/BBOA.png",
+            "BulgariaOnAir HD.bg", "България.он.еър.bg", "Българияонеър.bg", "$LOGOS/bulgaria/bulgaria-on-air-bg.png",
         ),
         "Bloomberg TV" to ChannelMeta(
-            "Bloomberg BG.bg", "Bloomberg.TV.Bulgaria.bg", "BloombergTVBulgaria.bg", "$DIR_LOGOS/BGBL.png",
+            "Bloomberg BG.bg", "Bloomberg.TV.Bulgaria.bg", "BloombergTVBulgaria.bg", "$LOGOS/bulgaria/bloomberg-tv-bulgaria-bg.png",
         ),
         // iptv-epg's "Euronews.bg" is the international English channel, not Euronews Bulgaria.
-        "Euronews BG" to ChannelMeta("Euronews BG HD.bg", null, null, "$DIR_LOGOS/BETV.png"),
-        "TV1" to ChannelMeta("TV 1 HD.bg", "TV1.bg", "TV1.bg", "$DIR_LOGOS/TVBL.png"),
-        "The Voice" to ChannelMeta("The Voice HD.bg", "The.Voice.bg", "TheVoice.bg", "$DIR_LOGOS/BTVO.png"),
-        "City TV" to ChannelMeta("City TV HD.bg", null, null, "https://www.city.bg/theme_assets/city/images/logo.png"),
-        // Not on tv.dir.bg, and dstv-bg.com only has a favicon.
-        "DSTV" to ChannelMeta("DSTV HD.bg", null, null, null),
-        "Kanal 3" to ChannelMeta("Kanal 3 HD.bg", null, "Kanal3.bg", "$DIR_LOGOS/KA3B.png"),
-        "Eurocom" to ChannelMeta("Евроком HD.bg", "Евроком.НКТВ.bg", "Eurocom.bg", "$DIR_LOGOS/BEWR.png"),
-        "DW" to ChannelMeta("DW.bg", null, "DWTV.bg", "$DIR_LOGOS/DWTE.png"),
+        "Euronews BG" to ChannelMeta("Euronews BG HD.bg", null, null, "https://euronews.bg/wp-content/uploads/2024/10/logo-small-1024x1024.png"),
+        "TV1" to ChannelMeta("TV 1 HD.bg", "TV1.bg", "TV1.bg", "https://upload.wikimedia.org/wikipedia/commons/6/64/Tv1-new.png"),
+        "The Voice" to ChannelMeta("The Voice HD.bg", "The.Voice.bg", "TheVoice.bg", "$LOGOS/bulgaria/the-voice-bg.png"),
+        "City TV" to ChannelMeta("City TV HD.bg", null, null, "$LOGOS/bulgaria/city-tv-bg.png"),
+        "DSTV" to ChannelMeta("DSTV HD.bg", null, null, "$LOGOS/bulgaria/dstv-bg.png"),
+        "Kanal 3" to ChannelMeta("Kanal 3 HD.bg", null, "Kanal3.bg", "https://kanal3.org/wp-content/uploads/2022/12/cropped-K3-Logo-100x100-1-270x270.png"),
+        "Eurocom" to ChannelMeta("Евроком HD.bg", "Евроком.НКТВ.bg", "Eurocom.bg", "$LOGOS/bulgaria/evrokom-bg.png"),
+        "DW" to ChannelMeta("DW.bg", null, "DWTV.bg", "$LOGOS/international/dw-int.png"),
     )
 
     /**

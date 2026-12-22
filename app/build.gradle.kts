@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.vasilkalchev.bglivetv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.15"
+        versionCode = 18
+        versionName = "1.16"
     }
 
     buildTypes {

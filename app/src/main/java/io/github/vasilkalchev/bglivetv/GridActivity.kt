@@ -325,7 +325,7 @@ class GridActivity : Activity() {
     /** The channel's logo stands in for the picture until the tile has one. */
     private fun showLogo(tile: Tile) = ChannelLogos.load(this, tile.channel.name) {
         if (tile.snapshotAt > 0) return@load
-        tile.image.setPadding(dp(24), dp(12), dp(24), dp(12))
+        tile.image.setPadding(dp(24), dp(8), dp(24), dp(36)) // above the name
         tile.image.setImageBitmap(it)
     }
 

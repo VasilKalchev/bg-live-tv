@@ -198,7 +198,7 @@ object TvChannelSync {
      */
     private fun writeLogos(context: Context, ids: Map<String, Long>) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val format = if (isTcl) "tcl-datauri-16x9" else "bytes"
+        val format = if (isTcl) "tcl-datauri-384x216" else "bytes"
         for ((name, id) in ids) {
             val url = EpgSources.meta[name]?.logoUrl ?: continue
             val key = "logo_$id"
@@ -229,9 +229,9 @@ object TvChannelSync {
     private fun fitLogo(bytes: ByteArray): ByteArray? {
         val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
         val content = opaqueBounds(src)
-        val canvasW = 192
-        val canvasH = 108
-        val margin = 8
+        val canvasW = 384
+        val canvasH = 216
+        val margin = 16
         val scale = minOf((canvasW - 2 * margin).toFloat() / content.width(), (canvasH - 2 * margin).toFloat() / content.height())
         val w = content.width() * scale
         val h = content.height() * scale
