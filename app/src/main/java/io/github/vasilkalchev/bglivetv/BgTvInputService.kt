@@ -4,19 +4,24 @@ import android.content.Context
 import android.media.tv.TvContract
 import android.media.tv.TvInputManager
 import android.media.tv.TvInputService
+import android.media.tv.TvTrackInfo
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Surface
+import android.view.View
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.text.CueGroup
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.SubtitleView
 import java.util.concurrent.Executors
 
 /**
@@ -39,7 +44,14 @@ class BgTvInputService : TvInputService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
             .setTrackSelector(
                 DefaultTrackSelector(context).apply {
-                    setParameters(buildUponParameters().setForceHighestSupportedBitrate(true))
+                    setParameters(
+                        buildUponParameters()
+                            .setForceHighestSupportedBitrate(true)
+                            // The captions in BNT's subtitled feed carry no language tag.
+                            .setPreferredTextLanguage(SUBTITLE_LANGUAGE)
+                            .setSelectUndeterminedTextLanguage(true)
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    )
                 }
             )
             .build()
@@ -67,7 +79,11 @@ class BgTvInputService : TvInputService() {
                         if (retries++ < 3) main.postDelayed(
                             { if (id == request) start(channel, fresh = true) }, 2_000L * retries,
                         )
-                        else notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN)
+                        else giveUp(channel)
+                    }
+
+                    override fun onCues(cueGroup: CueGroup) {
+                        subtitleView?.setCues(cueGroup.cues)
                     }
                 })
             }
@@ -75,7 +91,17 @@ class BgTvInputService : TvInputService() {
         private var request = 0
         private var retries = 0
         private var prefetchedFor = 0 // the [request] whose neighbours were prefetched
+        /**
+         * Starts as the app's Subtitles option, because TCL's TV app ignores the subtitles button for inputs
+         * other than its own tuner. TV apps that do support it can still switch them.
+         */
+        private var subtitlesEnabled = MainActivity.subtitlesSetting(context)
+        private var subtitleView: SubtitleView? = null
         private val refreshToken = Runnable { channel?.let(::refresh) }
+
+        init {
+            setOverlayViewEnabled(true) // the TV app doesn't draw subtitles, the session has to
+        }
 
         override fun onTune(channelUri: Uri): Boolean {
             val name = context.contentResolver.query(
@@ -88,6 +114,7 @@ class BgTvInputService : TvInputService() {
             }
             channel = found
             retries = 0
+            notifyTracksChanged(if (found.subtitledPlayerId != null) listOf(subtitleTrack) else emptyList())
             start(found)
             // Watching through the TV's app without opening ours: keep the guide fresh from here.
             TvChannelSync.syncInBackground(context, updateChannels = false)
@@ -96,23 +123,42 @@ class BgTvInputService : TvInputService() {
 
         private fun start(channel: Channel, fresh: Boolean = false) {
             val id = ++request
+            val subtitles = subtitlesActive(channel)
             main.removeCallbacks(refreshToken)
             notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING)
             player.stop()
+            subtitleView?.setCues(emptyList())
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitles).build()
+            if (channel.subtitledPlayerId != null) {
+                notifyTrackSelected(TvTrackInfo.TYPE_SUBTITLE, if (subtitles) subtitleTrack.id else null)
+            }
             http.setDefaultRequestProperties(
                 mapOf("Referer" to channel.pageReferer, "Origin" to StreamResolver.originOf(channel.pageReferer))
             )
             io.execute {
                 val result = runCatching {
-                    if (fresh) StreamCache.refresh(channel) else StreamCache.resolve(channel)
+                    if (fresh) StreamCache.refresh(channel, subtitles) else StreamCache.resolve(channel, subtitles)
                 }
                 main.post {
                     if (id != request) return@post
                     result.onSuccess { stream -> play(channel, stream) }.onFailure {
                         Log.w(TAG, "could not resolve ${channel.name}: ${it.message}")
-                        notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN)
+                        giveUp(channel)
                     }
                 }
+            }
+        }
+
+        /** Without a working subtitled feed, plays the normal one. Otherwise tells the TV app there is no picture. */
+        private fun giveUp(channel: Channel) {
+            if (subtitlesActive(channel)) {
+                Log.w(TAG, "no subtitled feed for ${channel.name}, playing the normal one")
+                subtitlesEnabled = false
+                retries = 0
+                start(channel)
+            } else {
+                notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN)
             }
         }
 
@@ -130,9 +176,10 @@ class BgTvInputService : TvInputService() {
          */
         private fun refresh(channel: Channel) {
             val id = request
+            val subtitles = subtitlesActive(channel)
             io.execute {
                 val result = runCatching {
-                    StreamCache.refresh(channel).also { StreamCache.variant(it, channel.pageReferer) }
+                    StreamCache.refresh(channel, subtitles).also { StreamCache.variant(it, channel.pageReferer) }
                 }
                 main.post {
                     if (id != request) return@post
@@ -153,7 +200,7 @@ class BgTvInputService : TvInputService() {
             val i = list.indexOfFirst { it.name == channel?.name }
             if (i < 0 || list.size < 2) return
             val neighbours = listOf(1, -1).map { list[(i + it + list.size) % list.size] }.distinct()
-            StreamCache.prefetch(neighbours.map { it to false })
+            StreamCache.prefetch(neighbours.map { it to subtitlesEnabled })
         }
 
         override fun onSetSurface(surface: Surface?): Boolean {
@@ -165,7 +212,33 @@ class BgTvInputService : TvInputService() {
             player.volume = volume
         }
 
-        override fun onSetCaptionEnabled(enabled: Boolean) = Unit
+        // TV apps switch subtitles with either of these two, or both.
+        override fun onSetCaptionEnabled(enabled: Boolean) = setSubtitles(enabled)
+
+        override fun onSelectTrack(type: Int, trackId: String?): Boolean {
+            if (type != TvTrackInfo.TYPE_SUBTITLE || (trackId != null && trackId != subtitleTrack.id)) return false
+            setSubtitles(trackId != null)
+            return true
+        }
+
+        /** The subtitles are in a separate feed, so switching them on or off reloads the channel. */
+        private fun setSubtitles(enabled: Boolean) {
+            if (enabled == subtitlesEnabled) return
+            subtitlesEnabled = enabled
+            Log.i(TAG, "subtitles ${if (enabled) "on" else "off"}")
+            val channel = channel ?: return
+            if (channel.subtitledPlayerId == null) return
+            retries = 0
+            start(channel)
+        }
+
+        private fun subtitlesActive(channel: Channel) = subtitlesEnabled && channel.subtitledPlayerId != null
+
+        override fun onCreateOverlayView(): View = SubtitleView(context).apply {
+            setUserDefaultStyle()
+            setUserDefaultTextSize()
+            subtitleView = this
+        }
 
         override fun onRelease() {
             request++
@@ -178,5 +251,9 @@ class BgTvInputService : TvInputService() {
     private companion object {
         const val TAG = "BgTvInputService"
         const val REFRESH_RETRY_MS = 60_000L
+        const val SUBTITLE_LANGUAGE = "bg"
+        val subtitleTrack: TvTrackInfo = TvTrackInfo.Builder(TvTrackInfo.TYPE_SUBTITLE, "subtitles-bg")
+            .setLanguage(SUBTITLE_LANGUAGE)
+            .build()
     }
 }

@@ -3,6 +3,7 @@ package io.github.vasilkalchev.bglivetv
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -30,6 +31,7 @@ object TvChannelSync {
     private const val SHORT_DESCRIPTION_MAX = 256
     /** TCL's own value for internet channels; see [writeChannels]. */
     private const val TCL_IP_SERVICE_TYPE = "EN_TCL_IP"
+    private const val APP_LINK_COLOR = 0xFFE53935.toInt() // the menu's highlight red
     /** Hidden channels column that holds the logo; TCL reads it as text. See [writeLogos]. */
     private const val TCL_LOGO_COLUMN = "logo"
 
@@ -158,6 +160,10 @@ object TvChannelSync {
                 // guide and info bar only load logos for its internet type. Elsewhere use the standard value.
                 put(TvContract.Channels.COLUMN_SERVICE_TYPE, if (isTcl) TCL_IP_SERVICE_TYPE else TvContract.Channels.SERVICE_TYPE_AUDIO_VIDEO)
                 put(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_DATA, channel.name.toByteArray())
+                // TV apps that support it show this as a button that opens the channel in our app.
+                put(TvContract.Channels.COLUMN_APP_LINK_TEXT, "Open in BG live TV")
+                put(TvContract.Channels.COLUMN_APP_LINK_COLOR, APP_LINK_COLOR)
+                put(TvContract.Channels.COLUMN_APP_LINK_INTENT_URI, MainActivity.tuneIntent(context, channel.name).toUri(Intent.URI_INTENT_SCHEME))
                 VideoFormats.saved(context, channel.name)?.let { put(TvContract.Channels.COLUMN_VIDEO_FORMAT, it) }
             }
             val id = leftover.remove(channel.name)?.also {

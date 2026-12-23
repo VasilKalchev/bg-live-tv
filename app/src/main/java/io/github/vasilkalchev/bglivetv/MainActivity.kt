@@ -1,6 +1,7 @@
 package io.github.vasilkalchev.bglivetv
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaSession.QueueItem
@@ -102,6 +103,8 @@ class MainActivity : Activity() {
     private var pendingSeekMs = C.TIME_UNSET
     private var okLongPress = false
     private val settingRows = ArrayList<SettingRow>()
+    private lateinit var channelHeader: TextView // above the options of the channel that is playing
+    private lateinit var subtitlesRow: SettingRow
 
     private val hideBadge = Runnable { badge.visibility = View.GONE }
     private val refreshToken = Runnable { reloadFresh() }
@@ -793,13 +796,17 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
             setOnClickListener { openChannelOrder() }
         })
+        // Options of the channel that is playing, hidden for channels without any.
+        channelHeader = header("")
+        subtitlesRow = SettingRow("Subtitles", { if (subtitlesEnabled) "On" else "Off" },
+            adjust = { toggleSubtitles() }, press = { toggleSubtitles() })
+        menu.addView(channelHeader)
+        menu.addView(subtitlesRow.view)
         menu.addView(header("Settings"))
         settingRows += SettingRow("Timeshift", { if (timeshiftEnabled) "On" else "Off" },
             adjust = { toggleTimeshift() }, press = { toggleTimeshift() })
         settingRows += SettingRow("Buffer", ::bufferLabel,
             adjust = { changeBuffer(it) }, press = { changeBuffer(1) })
-        settingRows += SettingRow("Subtitles", ::subtitlesLabel,
-            adjust = { toggleSubtitles() }, press = { toggleSubtitles() })
         settingRows += SettingRow("Skip ads (bTV)", { if (skipAds) "On" else "Off" },
             adjust = { toggleSkipAds() }, press = { toggleSkipAds() })
         settingRows += SettingRow("Speed", { String.format(Locale.US, "%.2fx", speed) },
@@ -841,17 +848,11 @@ class MainActivity : Activity() {
     /** BNT only has a subtitled feed for some channels (BNT 1). */
     private fun subtitlesActive() = subtitlesEnabled && channels[current].subtitledPlayerId != null
 
-    private fun subtitlesLabel(): String = when {
-        !subtitlesEnabled -> "Off"
-        channels[current].subtitledPlayerId == null -> "On (only BNT 1 has them)"
-        else -> "On"
-    }
-
     private fun toggleSubtitles() {
         subtitlesEnabled = !subtitlesEnabled
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_SUBTITLES, subtitlesEnabled).apply()
-        // Only channels with a subtitled feed need to switch streams.
-        if (channels[current].subtitledPlayerId != null) loadChannel(current, showBadge = false)
+        subtitlesRow.refresh()
+        loadChannel(current, showBadge = false) // the subtitles are in a separate feed
     }
 
     private fun toggleSkipAds() {
@@ -919,6 +920,12 @@ class MainActivity : Activity() {
 
     private fun showMenu() {
         settingRows.forEach { it.refresh() }
+        val channel = channels[current]
+        val options = if (channel.subtitledPlayerId != null) View.VISIBLE else View.GONE
+        channelHeader.text = channel.name.uppercase(Locale.ROOT)
+        channelHeader.visibility = options
+        subtitlesRow.view.visibility = options
+        subtitlesRow.refresh()
         menuScroll.visibility = View.VISIBLE
         menu.getChildAt(1 + current).requestFocus() // after the "Channels" header
     }
@@ -965,6 +972,13 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_NEXT -> { goLive(); return true }
             KeyEvent.KEYCODE_INFO -> { toggleStats(); return true }
             KeyEvent.KEYCODE_GUIDE -> { openGrid(); return true }
+            KeyEvent.KEYCODE_CAPTIONS -> {
+                if (channels[current].subtitledPlayerId != null) {
+                    toggleSubtitles()
+                    showMessage(if (subtitlesEnabled) "Subtitles on" else "Subtitles off")
+                }
+                return true
+            }
             KeyEvent.KEYCODE_MENU -> {
                 if (menuOpen) hideMenu() else showMenu()
                 return true
@@ -1117,6 +1131,11 @@ class MainActivity : Activity() {
     companion object {
         const val ACTION_TUNE = "io.github.vasilkalchev.bglivetv.TUNE"
         const val EXTRA_CHANNEL = "channel"
+
+        /** Opens the app on [channel], for the link in the TV's channel app. */
+        fun tuneIntent(context: Context, channel: String): Intent =
+            Intent(ACTION_TUNE).setClass(context, MainActivity::class.java).putExtra(EXTRA_CHANNEL, channel)
+
         private const val REQ_GRID = 1
         private const val REQ_ORDER = 2
         private const val PREF_HIDDEN_NOTICE = "hidden_tv_channels_notice"
@@ -1127,6 +1146,10 @@ class MainActivity : Activity() {
         private const val PREF_TIMESHIFT = "timeshift"
         private const val PREF_BUFFER = "buffer_minutes"
         private const val PREF_SUBTITLES = "subtitles"
+
+        /** The Subtitles option, for the TV input. The file name is the one [getPreferences] uses. */
+        fun subtitlesSetting(context: Context): Boolean =
+            context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getBoolean(PREF_SUBTITLES, false)
         private const val PREF_SKIP_ADS = "skip_ads"
         private const val DEFAULT_BUFFER_MINUTES = 30
         private val BUFFER_OPTIONS = listOf(5, 10, 15, 20, 30, 45, 60, 90, 120, 180)
