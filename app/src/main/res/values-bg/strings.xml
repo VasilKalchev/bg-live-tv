@@ -39,7 +39,7 @@
     <string name="tv_channels_hidden">Списъкът с канали на телевизора още не показва тези канали.\nЗа да ги добавите: Input &gt; Streaming, изберете BG live TV и натиснете OK.</string>
 
     <string name="channels">Канали</string>
-    <string name="menu_grid">Всички канали с картина</string>
+    <string name="menu_grid">"Всички с картина  ▶\uFE0E"</string>
     <string name="arrange_channels">Подреждане на каналите</string>
     <string name="settings">Настройки</string>
     <string name="setting_subtitles">Субтитри</string>
@@ -48,6 +48,7 @@
     <string name="setting_skip_ads">Прескачане на реклами (bTV)</string>
     <string name="setting_speed">Скорост</string>
     <string name="setting_stats">Технически данни</string>
+    <string name="setting_language">Език (Language)</string>
     <string name="on">Вкл.</string>
     <string name="off">Изкл.</string>
     <string name="buffer_size">"%1$d мин  ~%2$.1f GB"</string>
@@ -74,7 +75,7 @@
     <string name="open_in_app">Отваряне в BG live TV</string>
     <string name="media_live">На живо, канал %1$d</string>
 
-    <string name="menu_guide">Програма</string>
+    <string name="menu_guide">"◀\uFE0E  Програма"</string>
     <string name="guide_now">Сега</string>
     <string name="guide_today">Днес</string>
     <string name="guide_tomorrow">Утре</string>

@@ -45,130 +45,186 @@
             android:indeterminateTint="@color/text" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/channel_badge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="32dp"
-        android:background="@drawable/overlay_bg"
-        android:paddingHorizontal="24dp"
-        android:paddingVertical="12dp"
-        android:textColor="@color/text"
-        android:textSize="28sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/error_text"
-        android:accessibilityLiveRegion="polite"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="32dp"
-        android:background="@drawable/overlay_bg"
-        android:padding="16dp"
-        android:textColor="@color/text_error"
-        android:textSize="18sp"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/stats"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_margin="32dp"
-        android:background="@drawable/overlay_bg"
-        android:fontFamily="monospace"
-        android:lineSpacingExtra="2dp"
-        android:padding="16dp"
-        android:textColor="@color/text"
-        android:textSize="14sp"
-        android:visibility="gone" />
-
-    <LinearLayout
-        android:id="@+id/transport"
+    <!-- Hidden while the guide is open: the video shows through the guide, these must not. -->
+    <FrameLayout
+        android:id="@+id/player_overlays"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_marginHorizontal="64dp"
-        android:layout_marginBottom="40dp"
-        android:background="@drawable/overlay_bg"
-        android:orientation="vertical"
-        android:paddingHorizontal="24dp"
-        android:paddingVertical="16dp"
-        android:visibility="gone">
+        android:layout_height="match_parent">
 
         <TextView
-            android:id="@+id/transport_status"
+            android:id="@+id/channel_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:drawablePadding="10dp"
-            android:gravity="center_vertical"
+            android:layout_gravity="top|start"
+            android:layout_margin="32dp"
+            android:background="@drawable/overlay_bg"
+            android:paddingHorizontal="24dp"
+            android:paddingVertical="12dp"
             android:textColor="@color/text"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
-        <ProgressBar
-            android:id="@+id/transport_progress"
-            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+        <TextView
+            android:id="@+id/error_text"
+            android:accessibilityLiveRegion="polite"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="32dp"
+            android:background="@drawable/overlay_bg"
+            android:padding="16dp"
+            android:textColor="@color/text_error"
+            android:textSize="18sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/stats"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="32dp"
+            android:background="@drawable/overlay_bg"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="2dp"
+            android:padding="16dp"
+            android:textColor="@color/text"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/transport"
             android:layout_width="match_parent"
-            android:layout_height="12dp"
-            android:layout_marginVertical="10dp"
-            android:max="1000"
-            android:progressBackgroundTint="#55FFFFFF"
-            android:progressTint="@color/accent"
-            android:secondaryProgressTint="#99FFFFFF" />
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <TextView
-                android:id="@+id/transport_start"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="start"
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_marginHorizontal="64dp"
+            android:layout_marginBottom="40dp"
+            android:background="@drawable/overlay_bg"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp"
+            android:paddingVertical="16dp"
+            android:visibility="gone">
 
             <TextView
-                android:id="@+id/transport_hint"
+                android:id="@+id/transport_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
+                android:drawablePadding="10dp"
+                android:gravity="center_vertical"
+                android:textColor="@color/text"
+                android:textSize="22sp"
+                android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/transport_end"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:text="@string/live"
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
-        </FrameLayout>
-    </LinearLayout>
+            <ProgressBar
+                android:id="@+id/transport_progress"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:layout_marginVertical="10dp"
+                android:max="1000"
+                android:progressBackgroundTint="#55FFFFFF"
+                android:progressTint="@color/accent"
+                android:secondaryProgressTint="#99FFFFFF" />
 
-    <ScrollView
-        android:id="@+id/menu_scroll"
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:id="@+id/transport_start"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/transport_hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/transport_end"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:text="@string/live"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="15sp" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/menu_panel"
         android:layout_width="380dp"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical|start"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
         android:layout_marginStart="32dp"
         android:layout_marginVertical="24dp"
         android:background="@drawable/overlay_bg"
-        android:scrollbars="none"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
         android:visibility="gone">
 
+        <!-- One press away from any channel in the list, so not rows to scroll to. -->
         <LinearLayout
-            android:id="@+id/menu"
+            android:id="@+id/menu_shortcuts"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="12dp" />
-    </ScrollView>
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/menu_guide"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/menu_guide"
+                android:textColor="@color/text"
+                android:textSize="17sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/menu_grid"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/menu_grid"
+                android:textColor="@color/text"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="4dp"
+            android:background="#33FFFFFF" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/menu"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="12dp" />
+        </ScrollView>
+    </LinearLayout>
 
     <!-- How the remote works: on the first run and from the menu. The video keeps playing and the
          buttons do what they always do; the drawing marks the ones that were used. -->
@@ -262,7 +318,7 @@
             android:textSize="14sp" />
     </LinearLayout>
 
-    <!-- Covers everything above; the channel keeps playing under it. -->
+    <!-- The channel keeps playing, dimmed, behind it. -->
     <io.github.vasilkalchev.bglivetv.GuideView
         android:id="@+id/guide"
         android:layout_width="match_parent"

@@ -1,6 +1,7 @@
 package io.github.vasilkalchev.bglivetv
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -91,6 +92,8 @@ class GridActivity : Activity() {
             main.postDelayed(this, 500)
         }
     }
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -248,6 +251,7 @@ class GridActivity : Activity() {
         if (snapshot && tile.firstFrameAt > 0) {
             (tile.video.videoSurfaceView as? TextureView)?.takeIf { it.width > 0 }?.bitmap?.let {
                 tile.image.setPadding(0, 0, 0, 0)
+                tile.image.scaleType = ImageView.ScaleType.CENTER_CROP
                 tile.image.setImageBitmap(it)
                 tile.snapshotAt = SystemClock.elapsedRealtime()
             }
@@ -344,7 +348,7 @@ class GridActivity : Activity() {
     /** The channel's logo stands in for the picture until the tile has one. */
     private fun showLogo(tile: Tile) = ChannelLogos.load(this, tile.channel.name) {
         if (tile.snapshotAt > 0) return@load
-        tile.image.setPadding(dp(20), dp(24), dp(20), dp(10)) // below the status
+        tile.image.setPadding(dp(20), dp(24), dp(20), dp(48)) // between the status and the texts
         tile.image.setImageBitmap(it)
     }
 

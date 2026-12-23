@@ -47,7 +47,7 @@
 
     <!-- Menu. -->
     <string name="channels">Channels</string>
-    <string name="menu_grid">All channels (grid)</string>
+    <string name="menu_grid">"All channels (grid)  ▶\uFE0E"</string>
     <string name="arrange_channels">Arrange channels</string>
     <string name="settings">Settings</string>
     <string name="setting_subtitles">Subtitles</string>
@@ -56,6 +56,7 @@
     <string name="setting_skip_ads">Skip ads (bTV)</string>
     <string name="setting_speed">Speed</string>
     <string name="setting_stats">Technical details</string>
+    <string name="setting_language">Language (Език)</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="buffer_size">"%1$d min  ~%2$.1f GB"</string>
@@ -86,7 +87,7 @@
     <string name="media_live">Live, channel %1$d</string>
 
     <!-- Guide: what every channel shows at a time (left), and one channel's programmes (right). -->
-    <string name="menu_guide">Guide</string>
+    <string name="menu_guide">"◀\uFE0E  Guide"</string>
     <string name="guide_now">Now</string>
     <string name="guide_today">Today</string>
     <string name="guide_tomorrow">Tomorrow</string>

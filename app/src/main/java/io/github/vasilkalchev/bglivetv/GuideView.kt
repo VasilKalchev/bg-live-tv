@@ -1,7 +1,7 @@
 package io.github.vasilkalchev.bglivetv
 
 import android.content.Context
-import android.text.format.DateUtils
+import android.text.format.DateFormat
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -13,10 +13,11 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.text.SimpleDateFormat
 
 /**
  * The schedule: what every channel shows at a chosen time, and one channel's programmes next to it.
- * Covers the player, which keeps playing and recording underneath.
+ * The player keeps playing and recording behind it, dimmed so that the text stays readable.
  *
  * UP and DOWN change the channel and LEFT and RIGHT the time, like in the player. OK steps into the
  * channel's programmes, where OK switches to the one on air or sets a reminder for a later one.
@@ -370,9 +371,10 @@ class GuideView(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
     private fun dayName(time: Long, now: Long): String = when (GuideTimes.daysAhead(time, now)) {
         0 -> context.getString(R.string.guide_today)
         1 -> context.getString(R.string.guide_tomorrow)
-        else -> DateUtils.formatDateTime(
-            context, time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR
-        )
+        else -> {
+            val locale = resources.configuration.locales[0]
+            SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(time)
+        }
     }
 
     private fun fill(parent: ViewGroup, count: Int, layout: Int) {

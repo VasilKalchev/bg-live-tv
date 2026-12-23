@@ -7,6 +7,10 @@
     <color name="text_live">#FFFF6E6E</color>
     <color name="panel">#CC111111</color> <!-- over video -->
     <color name="surface">#FF1A1A1A</color>
-    <color name="surface_high">#FF2B2B2B</color>
+    <!-- The guide lies over the video: dark enough for the grey text over a white picture. -->
+    <color name="guide_scrim">#DE101010</color>
+    <color name="tile_text">#E6111111</color> <!-- hides the channels' own captions -->
+    <color name="guide_panel">#66000000</color>
+    <color name="guide_active">#33FFFFFF</color>
     <color name="screen">#FF101010</color>
 </resources>

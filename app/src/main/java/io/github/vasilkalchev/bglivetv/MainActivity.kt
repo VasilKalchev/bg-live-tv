@@ -69,7 +69,7 @@ class MainActivity : Activity() {
     private lateinit var errorText: TextView
     private lateinit var statsView: TextView
     private lateinit var menu: LinearLayout
-    private lateinit var menuScroll: View
+    private lateinit var menuPanel: View
     private lateinit var transport: View
     private lateinit var transportStatus: TextView
     private lateinit var transportProgress: ProgressBar
@@ -116,6 +116,8 @@ class MainActivity : Activity() {
     private val settingRows = ArrayList<SettingRow>()
     private lateinit var channelHeader: TextView // above the options of the channel that is playing
     private lateinit var subtitlesRow: SettingRow
+    private lateinit var languageRow: SettingRow
+    private var languageChanged = false
 
     private var transportFromKey = false // the viewer brought up the bottom bar, so DOWN opens the menu
     private var helpOpen = false
@@ -153,6 +155,8 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -174,7 +178,7 @@ class MainActivity : Activity() {
         errorText = findViewById(R.id.error_text)
         statsView = findViewById(R.id.stats)
         menu = findViewById(R.id.menu)
-        menuScroll = findViewById(R.id.menu_scroll)
+        menuPanel = findViewById(R.id.menu_panel)
         transport = findViewById(R.id.transport)
         transportStatus = findViewById(R.id.transport_status)
         transportProgress = findViewById(R.id.transport_progress)
@@ -185,7 +189,17 @@ class MainActivity : Activity() {
         reminderCard = findViewById(R.id.reminder)
         guide = findViewById(R.id.guide)
         guide.onTune = { guide.close(); tune(it) }
-        guide.onClose = { if (player?.playWhenReady == false) showTransport() } // still paused
+        guide.onClose = {
+            showBehindGuide(true)
+            if (player?.playWhenReady == false) showTransport() // still paused
+        }
+        // LEFT and RIGHT change a setting while one is selected, so the shortcuts fade then.
+        val shortcuts = findViewById<View>(R.id.menu_shortcuts)
+        menu.viewTreeObserver.addOnGlobalFocusChangeListener { _, focused ->
+            shortcuts.alpha = if (focused?.tag is SettingRow) 0.35f else 1f
+        }
+        findViewById<View>(R.id.menu_guide).setOnClickListener { openGuide() }
+        findViewById<View>(R.id.menu_grid).setOnClickListener { openGrid() }
         val prefs = getPreferences(MODE_PRIVATE)
         // Remembered by name so reordering the list keeps the same channel.
         current = channels.indexOfFirst { it.name == prefs.getString(PREF_CHANNEL_NAME, null) }.takeIf { it >= 0 }
@@ -200,8 +214,28 @@ class MainActivity : Activity() {
         // Leftovers from a previous run that was killed before it could clean up.
         timeshiftRoot().deleteRecursively()
         buildMenu()
-        val tuned = tuneFrom(intent)
-        if (savedInstanceState == null) openHelpOnFirstRun(tuned)
+        // A recreated activity still has the intent it was opened with, but the viewer may have moved on.
+        if (savedInstanceState == null) openHelpOnFirstRun(tuned = tuneFrom(intent))
+        if (savedInstanceState?.getBoolean(STATE_LANGUAGE_CHANGED) == true) {
+            menu.post {
+                showMenu()
+                languageRow.view.requestFocus()
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_LANGUAGE_CHANGED, languageChanged)
+    }
+
+    /** Recreates the screen, which then opens the menu at the same place. */
+    private fun changeLanguage(delta: Int) {
+        val all = AppLanguage.values()
+        val next = all[(AppLanguage.current(this).ordinal + delta + all.size) % all.size]
+        AppLanguage.set(this, next)
+        languageChanged = true
+        recreate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -263,12 +297,20 @@ class MainActivity : Activity() {
     private fun openGuide() {
         hideMenu()
         closeHelp()
+        showBehindGuide(false)
         guide.open(channels, current)
+    }
+
+    /** The video shows through the guide; the player's texts and the subtitles would only get in the way. */
+    private fun showBehindGuide(show: Boolean) {
+        val visibility = if (show) View.VISIBLE else View.INVISIBLE
+        findViewById<View>(R.id.player_overlays).visibility = visibility
+        playerView.subtitleView?.visibility = visibility
     }
 
     /** Shows the message for a programme with a reminder once it starts, or later if the app was closed. */
     private fun checkReminders() {
-        if (reminder != null || helpOpen || menuScroll.visibility == View.VISIBLE) return // one thing at a time
+        if (reminder != null || helpOpen || menuPanel.visibility == View.VISIBLE) return // one thing at a time
         val now = System.currentTimeMillis()
         val due = Reminders.takeDue(this, now) ?: return
         val index = channels.indexOfFirst { it.name == due.channel }
@@ -803,7 +845,7 @@ class MainActivity : Activity() {
     }
 
     private fun showTransport() {
-        if (menuScroll.visibility == View.VISIBLE) return // it would run under the menu
+        if (menuPanel.visibility == View.VISIBLE) return // it would run under the menu
         transport.visibility = View.VISIBLE
         renderTransport()
         main.removeCallbacks(hideTransport)
@@ -904,8 +946,6 @@ class MainActivity : Activity() {
                 tune(i)
             })
         }
-        menu.addView(menuRow(getString(R.string.menu_guide), icon = R.drawable.ic_guide) { openGuide() })
-        menu.addView(menuRow(getString(R.string.menu_grid), icon = R.drawable.ic_grid) { openGrid() })
         menu.addView(menuRow(getString(R.string.arrange_channels), icon = R.drawable.ic_reorder) { openChannelOrder() })
         // Options of the channel that is playing, hidden for channels without any.
         channelHeader = header("")
@@ -924,6 +964,9 @@ class MainActivity : Activity() {
             adjust = { setSpeed(speed + it * 0.05f) }, press = { setSpeed(1f) })
         settingRows += SettingRow(getString(R.string.setting_stats), { onOff(statsVisible) },
             adjust = { toggleStats() }, press = { toggleStats() })
+        languageRow = SettingRow(getString(R.string.setting_language), { AppLanguage.current(this).label },
+            adjust = { changeLanguage(it) }, press = { changeLanguage(1) })
+        settingRows += languageRow
         settingRows.forEach { it.refresh(); menu.addView(it.view) }
         menu.addView(menuRow(getString(R.string.menu_help), sizeSp = 18f) { hideMenu(); openHelp() })
         menu.addView(TextView(this).apply {
@@ -1059,15 +1102,15 @@ class MainActivity : Activity() {
             (menu.getChildAt(1 + it) as TextView)
                 .setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (it == current) R.drawable.ic_play else 0, 0)
         }
-        menuScroll.visibility = View.VISIBLE
+        menuPanel.visibility = View.VISIBLE
         transport.visibility = View.GONE // it would run under the menu
         helpStep(HelpStep.MENU)
         menu.getChildAt(1 + current).requestFocus() // after the "Channels" header
     }
 
     private fun hideMenu() {
-        if (menuScroll.visibility != View.VISIBLE) return
-        menuScroll.visibility = View.GONE
+        if (menuPanel.visibility != View.VISIBLE) return
+        menuPanel.visibility = View.GONE
         if (player?.playWhenReady == false) showTransport() // still paused
     }
 
@@ -1159,7 +1202,7 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
-        val menuOpen = menuScroll.visibility == View.VISIBLE
+        val menuOpen = menuPanel.visibility == View.VISIBLE
 
         if (reminderKey(event)) return true
         if (guide.isOpen) {
@@ -1222,6 +1265,8 @@ class MainActivity : Activity() {
                 if (row != null) {
                     row.adjust(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
                     row.refresh()
+                } else if (event.repeatCount == 0) { // not when seeking was still held as the menu opened
+                    if (code == KeyEvent.KEYCODE_DPAD_LEFT) openGuide() else openGrid()
                 }
                 return true
             }
@@ -1393,6 +1438,7 @@ class MainActivity : Activity() {
             Intent(ACTION_TUNE).setClass(context, MainActivity::class.java).putExtra(EXTRA_CHANNEL, channel)
 
         private const val TAG = "MainActivity"
+        private const val STATE_LANGUAGE_CHANGED = "language_changed"
         private const val REQ_GRID = 1
         private const val REQ_ORDER = 2
         private const val PREF_HIDDEN_NOTICE = "hidden_tv_channels_notice"

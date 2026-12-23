@@ -149,7 +149,7 @@ object TvChannelSync {
                 put(TvContract.Channels.COLUMN_SERVICE_TYPE, if (isTcl) TCL_IP_SERVICE_TYPE else TvContract.Channels.SERVICE_TYPE_AUDIO_VIDEO)
                 put(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_DATA, channel.name.toByteArray())
                 // TV apps that support it show this as a button that opens the channel in our app.
-                put(TvContract.Channels.COLUMN_APP_LINK_TEXT, context.getString(R.string.open_in_app))
+                put(TvContract.Channels.COLUMN_APP_LINK_TEXT, AppLanguage.wrap(context).getString(R.string.open_in_app))
                 put(TvContract.Channels.COLUMN_APP_LINK_COLOR, APP_LINK_COLOR)
                 put(TvContract.Channels.COLUMN_APP_LINK_INTENT_URI, MainActivity.tuneIntent(context, channel.name).toUri(Intent.URI_INTENT_SCHEME))
                 VideoFormats.saved(context, channel.name)?.let { put(TvContract.Channels.COLUMN_VIDEO_FORMAT, it) }

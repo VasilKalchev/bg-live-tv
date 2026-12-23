@@ -1,6 +1,7 @@
 package io.github.vasilkalchev.bglivetv
 
 import android.app.Activity
+import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.util.TypedValue
@@ -25,6 +26,8 @@ class ChannelOrderActivity : Activity() {
     private lateinit var presetRow: TextView
     private var moving = -1
     private var changed = false
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
