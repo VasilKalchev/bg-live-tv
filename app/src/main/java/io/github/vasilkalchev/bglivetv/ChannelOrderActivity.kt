@@ -1,6 +1,7 @@
 package io.github.vasilkalchev.bglivetv
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -33,21 +34,20 @@ class ChannelOrderActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         list.addView(TextView(this).apply {
-            text = "Channel order"
-            setTextColor(WHITE)
+            setText(R.string.arrange_channels)
+            setTextColor(getColor(R.color.text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             setPadding(dp(12), 0, dp(12), dp(4))
         })
         list.addView(TextView(this).apply {
-            text = "OK picks a channel up, ▲ ▼ move it, OK puts it down.\n" +
-                "The TV's channel list uses the same order. BACK closes."
-            setTextColor(DIM)
+            setText(R.string.order_help)
+            setTextColor(getColor(R.color.text_secondary))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setPadding(dp(12), 0, dp(12), dp(12))
         })
         presetRow = row().apply { setOnClickListener { nextPreset() } }
         list.addView(presetRow)
-        list.addView(header("Channels"))
+        list.addView(header(getString(R.string.channels)))
         order.indices.forEach { i ->
             val r = row().apply { setOnClickListener { toggleMove(i) } }
             rows += r
@@ -58,7 +58,7 @@ class ChannelOrderActivity : Activity() {
             addView(list)
         }
         setContentView(FrameLayout(this).apply {
-            setBackgroundColor(0xFF101010.toInt())
+            setBackgroundColor(getColor(R.color.screen))
             addView(scroll, FrameLayout.LayoutParams(dp(560), ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
             })
@@ -111,11 +111,14 @@ class ChannelOrderActivity : Activity() {
     }
 
     private fun render() {
-        presetRow.text = "Order:   ‹  ${currentPreset()?.label ?: "Custom"}  ›"
+        presetRow.text = getString(R.string.order_row, getString(currentPreset()?.label ?: R.string.order_custom))
         rows.forEachIndexed { i, r ->
             val picked = i == moving
-            r.text = String.format(Locale.ROOT, "%2d   %s%s", i + 1, if (picked) "⇅  " else "", order[i].name)
-            if (picked) r.setBackgroundColor(0xFF1E88E5.toInt()) else r.setBackgroundResource(R.drawable.channel_item_bg)
+            r.text = "${ChannelOrder.paddedNumber(i)}   ${order[i].name}"
+            r.setBackgroundResource(if (picked) R.drawable.row_picked_bg else R.drawable.channel_item_bg)
+            r.setTextColor(getColor(if (picked) R.color.screen else R.color.text))
+            r.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (picked) R.drawable.ic_reorder else 0, 0)
+            r.compoundDrawableTintList = if (picked) ColorStateList.valueOf(getColor(R.color.screen)) else null
         }
     }
 
@@ -148,7 +151,7 @@ class ChannelOrderActivity : Activity() {
     }
 
     private fun row() = TextView(this).apply {
-        setTextColor(WHITE)
+        setTextColor(getColor(R.color.text))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
         setPadding(dp(12), dp(8), dp(12), dp(8))
         setBackgroundResource(R.drawable.channel_item_bg)
@@ -159,16 +162,11 @@ class ChannelOrderActivity : Activity() {
 
     private fun header(text: String) = TextView(this).apply {
         this.text = text.uppercase(Locale.ROOT)
-        setTextColor(DIM)
+        setTextColor(getColor(R.color.text_secondary))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         letterSpacing = 0.1f
         setPadding(dp(12), dp(16), dp(12), dp(4))
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private companion object {
-        const val WHITE = 0xFFFFFFFF.toInt()
-        const val DIM = 0x99FFFFFF.toInt()
-    }
 }

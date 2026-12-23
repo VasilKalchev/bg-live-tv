@@ -8,6 +8,7 @@ import android.media.session.MediaSession.QueueItem
 import android.media.MediaDescription
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -16,10 +17,12 @@ import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -72,10 +75,13 @@ class MainActivity : Activity() {
     private lateinit var transportProgress: ProgressBar
     private lateinit var transportStart: TextView
     private lateinit var transportHint: TextView
+    private lateinit var help: View
+    private lateinit var helpRemote: RemoteView
 
     private var stats: StatsTracker? = null
     private var statsVisible = false
     private var tokenExpiresAtMs = 0L
+    private var lastError: String? = null // while the error message shows, for the stats overlay
 
     private var timeshiftEnabled = true
     private var bufferMinutes = DEFAULT_BUFFER_MINUTES
@@ -105,6 +111,13 @@ class MainActivity : Activity() {
     private val settingRows = ArrayList<SettingRow>()
     private lateinit var channelHeader: TextView // above the options of the channel that is playing
     private lateinit var subtitlesRow: SettingRow
+
+    private var transportFromKey = false // the viewer brought up the bottom bar, so DOWN opens the menu
+    private var helpOpen = false
+    private val helpDone = HashSet<HelpStep>()
+    private var tvChannelsNotice: String? = null // waits until the help closes
+    private val finishHelp = Runnable { closeHelp() }
+    private val helpTimeout = Runnable { closeHelp(seen = helpDone.isNotEmpty() || helpRemote.anyUsed) }
 
     private val hideBadge = Runnable { badge.visibility = View.GONE }
     private val refreshToken = Runnable { reloadFresh() }
@@ -154,6 +167,8 @@ class MainActivity : Activity() {
         transportProgress = findViewById(R.id.transport_progress)
         transportStart = findViewById(R.id.transport_start)
         transportHint = findViewById(R.id.transport_hint)
+        help = findViewById(R.id.help)
+        helpRemote = findViewById(R.id.help_remote)
         val prefs = getPreferences(MODE_PRIVATE)
         // Remembered by name so reordering the list keeps the same channel.
         current = channels.indexOfFirst { it.name == prefs.getString(PREF_CHANNEL_NAME, null) }.takeIf { it >= 0 }
@@ -168,7 +183,8 @@ class MainActivity : Activity() {
         // Leftovers from a previous run that was killed before it could clean up.
         timeshiftRoot().deleteRecursively()
         buildMenu()
-        tuneFrom(intent)
+        val tuned = tuneFrom(intent)
+        if (savedInstanceState == null) openHelpOnFirstRun(tuned)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -254,13 +270,16 @@ class MainActivity : Activity() {
             if (hidden.isEmpty() || prefs.getString(PREF_HIDDEN_NOTICE, null) == key) return@execute
             prefs.edit().putString(PREF_HIDDEN_NOTICE, key).apply()
             main.post {
-                showMessage(
-                    "The TV's channel list doesn't show BG live TV's channels yet.\n" +
-                        "To add them: Input > Streaming, select BG live TV and press OK.",
-                    12_000,
-                )
+                tvChannelsNotice = getString(R.string.tv_channels_hidden)
+                showTvChannelsNotice()
             }
         }
+    }
+
+    private fun showTvChannelsNotice() {
+        if (helpOpen) return // one thing at a time
+        tvChannelsNotice?.let { showMessage(it, 12_000) }
+        tvChannelsNotice = null
     }
 
     @Deprecated("Deprecated in Java")
@@ -319,7 +338,7 @@ class MainActivity : Activity() {
                         loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                         if (state == Player.STATE_READY) {
                             retries = 0
-                            errorText.visibility = View.GONE
+                            showError(null)
                             if (prefetchedFor != request) {
                                 prefetchedFor = request
                                 prefetchNeighbours()
@@ -366,10 +385,13 @@ class MainActivity : Activity() {
             if (recorder != null) {
                 // Paused or rewound past the start of the buffer: continue from the oldest point.
                 p.seekTo(OLDEST_MARGIN_MS)
-                showMessage("Older video was removed from the buffer.\nContinuing from the oldest saved point.")
+                showMessage(getString(R.string.not_saved))
             } else {
                 p.seekToDefaultPosition()
-                showMessage("BNT only keeps 30 seconds.\nBack to live. Turn on timeshift for longer pauses.")
+                val channel = channels[current]
+                // bTV has its own buffer, so the setting makes no difference there.
+                val canHelp = !timeshiftEnabled && channel.dai == null
+                showMessage(getString(if (canHelp) R.string.not_kept_timeshift_off else R.string.not_kept, channel.name))
             }
             p.prepare()
             return
@@ -381,7 +403,7 @@ class MainActivity : Activity() {
             return
         }
         // Usually an expired token: fetch a new one and try again.
-        scheduleRetry("Playback error (${error.errorCodeName})")
+        scheduleRetry(error)
     }
 
     // ---- Loading channels ----
@@ -393,7 +415,11 @@ class MainActivity : Activity() {
         main.removeCallbacks(retry)
         main.removeCallbacks(applySeek)
         pendingSeekMs = C.TIME_UNSET
-        if (showBadge) showBadge()
+        if (showBadge) {
+            showBadge()
+            transportFromKey = false // DOWN changes the channel again
+            showError(null) // it was about the previous channel
+        }
         nowTitle = null
         updateMediaSession()
         refreshProgramme()
@@ -434,7 +460,7 @@ class MainActivity : Activity() {
             recorder = TimeshiftRecorder(
                 channel.name, resolve, channel.pageReferer, File(timeshiftRoot(), id.toString()), bufferMinutes * 60_000L,
                 onReady = { file -> main.post { if (id == request) playTimeshift(file) } },
-                onStatus = { message -> main.post { if (id == request) showError(message) } },
+                onStatus = { error -> main.post { if (id == request) showError(error) } },
             ).also { it.start() }
             return
         }
@@ -443,7 +469,7 @@ class MainActivity : Activity() {
             main.post {
                 if (id != request) return@post
                 result.onSuccess { play(it) }
-                    .onFailure { scheduleRetry("Could not load ${channel.name}: ${it.message}") }
+                    .onFailure { scheduleRetry(it) }
             }
         }
     }
@@ -467,6 +493,7 @@ class MainActivity : Activity() {
         waitingForPicture = false
         loadingScreen.background = null
         logo.visibility = View.GONE
+        startHelpTimeout()
     }
 
     /** Reloads the current channel with a new stream URL instead of a cached one. */
@@ -516,17 +543,27 @@ class MainActivity : Activity() {
         StreamCache.refreshDelayMs(channels[current], stream)?.let { main.postDelayed(refreshToken, it) }
     }
 
-    private fun scheduleRetry(message: String) {
+    private fun scheduleRetry(error: Throwable) {
         retries++
-        showError("$message\nRetrying…")
+        showError(error)
         main.removeCallbacks(retry)
         main.postDelayed(retry, (retries * 3_000L).coerceAtMost(30_000L))
     }
 
-    private fun showError(message: String?) {
-        errorText.text = message
-        errorText.visibility = if (message == null) View.GONE else View.VISIBLE
+    /**
+     * Tells the viewer what they can do about [error], or hides the message when it is null.
+     * The cause itself is in the log and the stats overlay.
+     */
+    private fun showError(error: Throwable?) {
+        lastError = error?.let { (it as? PlaybackException)?.errorCodeName ?: "${it.javaClass.simpleName}: ${it.message}" }
+        errorText.visibility = if (error == null) View.GONE else View.VISIBLE
+        if (error == null) return
+        Log.w(TAG, "${channels[current].name} failed", error)
+        errorText.text = if (isOffline()) getString(R.string.error_offline)
+        else getString(R.string.error_channel, channels[current].name)
     }
+
+    private fun isOffline() = getSystemService(ConnectivityManager::class.java)?.activeNetwork == null
 
     private fun timeshiftRoot() = File(noBackupFilesDir, "timeshift")
 
@@ -577,7 +614,7 @@ class MainActivity : Activity() {
                     i.toLong(),
                 )
             })
-            setQueueTitle("Channels")
+            setQueueTitle(getString(R.string.channels))
             isActive = true
         }
         updateMediaSession()
@@ -603,7 +640,7 @@ class MainActivity : Activity() {
         val session = mediaSession ?: return
         val p = player
         val channel = channels.getOrNull(current) ?: return
-        val subtitle = nowTitle ?: "Live, channel ${current + 1}"
+        val subtitle = nowTitle ?: getString(R.string.media_live, current + 1)
         val logo = EpgSources.meta[channel.name]?.logoUrl
         // No duration: it is a live stream.
         session.setMetadata(
@@ -646,6 +683,7 @@ class MainActivity : Activity() {
 
     private fun togglePause() {
         val p = player ?: return
+        transportFromKey = true
         p.playWhenReady = !p.playWhenReady
     }
 
@@ -655,6 +693,7 @@ class MainActivity : Activity() {
         pendingSeekMs = (base + deltaMs).coerceIn(0, pos.liveMs)
         main.removeCallbacks(applySeek)
         main.postDelayed(applySeek, 700)
+        transportFromKey = true
         showTransport()
     }
 
@@ -664,6 +703,7 @@ class MainActivity : Activity() {
         pendingSeekMs = C.TIME_UNSET
         p.seekToDefaultPosition()
         p.play()
+        transportFromKey = true
         showTransport()
     }
 
@@ -681,11 +721,12 @@ class MainActivity : Activity() {
         val pos = livePosition() ?: return
         if (pos.behindMs < 1_000) {
             setSpeed(1f)
-            showMessage("Caught up with live: speed back to 1x")
+            showMessage(getString(R.string.caught_up))
         }
     }
 
     private fun showTransport() {
+        if (menuScroll.visibility == View.VISIBLE) return // it would run under the menu
         transport.visibility = View.VISIBLE
         renderTransport()
         main.removeCallbacks(hideTransport)
@@ -697,30 +738,40 @@ class MainActivity : Activity() {
         val pos = livePosition()
         val seeking = pendingSeekMs != C.TIME_UNSET
         val icon = when {
-            seeking -> "⏩"
-            !p.playWhenReady -> "⏸"
-            else -> "▶"
+            seeking && pendingSeekMs < (pos?.positionMs ?: 0) -> R.drawable.ic_rewind
+            seeking -> R.drawable.ic_forward
+            !p.playWhenReady -> R.drawable.ic_pause
+            else -> R.drawable.ic_play
         }
-        val sb = StringBuilder(icon).append("  ")
+        transportStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+        val sb = StringBuilder()
         if (pos == null) {
-            sb.append("Loading…")
+            sb.append(getString(R.string.loading))
         } else {
             val shownPos = if (seeking) pendingSeekMs else pos.positionMs
             val behind = (pos.liveMs - shownPos).coerceAtLeast(0)
-            sb.append(if (behind < 3_000) "LIVE" else "−" + clock(behind) + " behind live")
+            sb.append(if (behind < 3_000) getString(R.string.live) else getString(R.string.behind_live, clock(behind)))
             val range = pos.liveMs.coerceAtLeast(1)
-            transportProgress.progress = (shownPos * 1000 / range).toInt().coerceIn(0, 1000)
+            // Full at the live point, also when nothing is saved yet.
+            transportProgress.progress = if (behind < 3_000) 1000 else (shownPos * 1000 / range).toInt().coerceIn(0, 1000)
             transportProgress.secondaryProgress = (pos.bufferedMs * 1000 / range).toInt().coerceIn(0, 1000)
-            transportStart.text = "−" + clock(pos.liveMs)
+            transportStart.text = if (pos.liveMs < 1_000) "" else "−" + clock(pos.liveMs)
         }
-        if (!p.playWhenReady && !seeking) sb.append("  ·  Paused")
-        if (speed != 1f) sb.append(String.format(Locale.US, "  ·  %.2fx", speed))
-        if (!timeshiftEnabled) sb.append("  ·  timeshift off")
-        else if (channels[current].dai != null) sb.append("  ·  bTV's own buffer")
-        if (subtitlesActive()) sb.append("  ·  subtitles")
-        if (adPlaying) sb.append("  ·  Ad")
+        fun status(text: String) = sb.append("  ·  ").append(text)
+        if (!p.playWhenReady && !seeking) status(getString(R.string.status_paused))
+        if (speed != 1f) status(getString(R.string.status_speed, speed))
+        // bTV has its own buffer, so the setting makes no difference there.
+        if (!timeshiftEnabled && channels[current].dai == null) status(getString(R.string.status_timeshift_off))
+        if (subtitlesActive()) status(getString(R.string.status_subtitles))
+        if (adPlaying) status(getString(R.string.status_ad))
         transportStatus.text = sb
-        transportHint.text = "OK pause  ·  ◀ ▶ seek  ·  hold OK for menu"
+        transportHint.setText(
+            if (p.playWhenReady) {
+                if (transportFromKey) R.string.transport_hint_menu else R.string.transport_hint_hold
+            } else {
+                if (transportFromKey) R.string.transport_hint_menu_paused else R.string.transport_hint_hold_paused
+            }
+        )
         if (!p.playWhenReady) main.removeCallbacks(hideTransport)
     }
 
@@ -733,7 +784,7 @@ class MainActivity : Activity() {
         val press: () -> Unit,
     ) {
         private val valueView = TextView(this@MainActivity).apply {
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(getColor(R.color.text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         }
         val view = LinearLayout(this@MainActivity).apply {
@@ -746,85 +797,82 @@ class MainActivity : Activity() {
             tag = this@SettingRow
             addView(TextView(this@MainActivity).apply {
                 text = label
-                setTextColor(0xFFFFFFFF.toInt())
+                setTextColor(getColor(R.color.text))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(arrow("‹  "))
             addView(valueView)
+            addView(arrow("  ›"))
             setOnClickListener { press(); refresh() }
         }
 
+        private fun arrow(text: String) = TextView(this@MainActivity).apply {
+            this.text = text
+            setTextColor(getColor(R.color.text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
         fun refresh() {
-            valueView.text = "‹  ${value()}  ›"
+            valueView.text = value()
         }
     }
 
     private fun buildMenu() {
-        menu.addView(header("Channels"))
+        menu.addView(header(getString(R.string.channels)))
         val pad = dp(12)
         channels.forEachIndexed { i, ch ->
-            menu.addView(TextView(this).apply {
-                text = "${i + 1}   ${ch.name}"
-                setTextColor(0xFFFFFFFF.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                setPadding(pad, dp(8), pad, dp(8))
-                setBackgroundResource(R.drawable.channel_item_bg)
-                isFocusable = true
-                isFocusableInTouchMode = true
-                setOnClickListener {
-                    hideMenu()
-                    if (i != current) loadChannel(i, showBadge = true) else showBadge()
-                }
+            menu.addView(menuRow("${ChannelOrder.paddedNumber(i)}   ${ch.name}") {
+                hideMenu()
+                if (i != current) loadChannel(i, showBadge = true) else showBadge()
             })
         }
-        menu.addView(TextView(this).apply {
-            text = "▦   All channels (grid)"
-            setTextColor(0xFFFFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            setPadding(pad, dp(8), pad, dp(8))
-            setBackgroundResource(R.drawable.channel_item_bg)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setOnClickListener { openGrid() }
-        })
-        menu.addView(TextView(this).apply {
-            text = "⇅   Arrange channels"
-            setTextColor(0xFFFFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            setPadding(pad, dp(8), pad, dp(8))
-            setBackgroundResource(R.drawable.channel_item_bg)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setOnClickListener { openChannelOrder() }
-        })
+        menu.addView(menuRow(getString(R.string.menu_grid), icon = R.drawable.ic_grid) { openGrid() })
+        menu.addView(menuRow(getString(R.string.arrange_channels), icon = R.drawable.ic_reorder) { openChannelOrder() })
         // Options of the channel that is playing, hidden for channels without any.
         channelHeader = header("")
-        subtitlesRow = SettingRow("Subtitles", { if (subtitlesEnabled) "On" else "Off" },
+        subtitlesRow = SettingRow(getString(R.string.setting_subtitles), { onOff(subtitlesEnabled) },
             adjust = { toggleSubtitles() }, press = { toggleSubtitles() })
         menu.addView(channelHeader)
         menu.addView(subtitlesRow.view)
-        menu.addView(header("Settings"))
-        settingRows += SettingRow("Timeshift", { if (timeshiftEnabled) "On" else "Off" },
+        menu.addView(header(getString(R.string.settings)))
+        settingRows += SettingRow(getString(R.string.setting_timeshift), { onOff(timeshiftEnabled) },
             adjust = { toggleTimeshift() }, press = { toggleTimeshift() })
-        settingRows += SettingRow("Buffer", ::bufferLabel,
+        settingRows += SettingRow(getString(R.string.setting_buffer), ::bufferLabel,
             adjust = { changeBuffer(it) }, press = { changeBuffer(1) })
-        settingRows += SettingRow("Skip ads (bTV)", { if (skipAds) "On" else "Off" },
+        settingRows += SettingRow(getString(R.string.setting_skip_ads), { onOff(skipAds) },
             adjust = { toggleSkipAds() }, press = { toggleSkipAds() })
-        settingRows += SettingRow("Speed", { String.format(Locale.US, "%.2fx", speed) },
+        settingRows += SettingRow(getString(R.string.setting_speed), { getString(R.string.status_speed, speed) },
             adjust = { setSpeed(speed + it * 0.05f) }, press = { setSpeed(1f) })
-        settingRows += SettingRow("Stats overlay", { if (statsVisible) "On" else "Off" },
+        settingRows += SettingRow(getString(R.string.setting_stats), { onOff(statsVisible) },
             adjust = { toggleStats() }, press = { toggleStats() })
         settingRows.forEach { it.refresh(); menu.addView(it.view) }
+        menu.addView(menuRow(getString(R.string.menu_help), sizeSp = 18f) { hideMenu(); openHelp() })
         menu.addView(TextView(this).apply {
-            text = "◀ ▶ change  ·  OK on Speed resets to 1x  ·  BACK closes"
-            setTextColor(0x99FFFFFF.toInt())
+            setText(R.string.menu_hint)
+            setTextColor(getColor(R.color.text_secondary))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(pad, pad, pad, dp(4))
         })
     }
 
+    private fun menuRow(label: String, sizeSp: Float = 20f, icon: Int = 0, onClick: () -> Unit) = TextView(this).apply {
+        text = label
+        setTextColor(getColor(R.color.text))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        gravity = Gravity.CENTER_VERTICAL
+        compoundDrawablePadding = dp(12)
+        setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+        setBackgroundResource(R.drawable.channel_item_bg)
+        isFocusable = true
+        isFocusableInTouchMode = true
+        setOnClickListener { onClick() }
+    }
+
     private fun header(text: String) = TextView(this).apply {
         this.text = text.uppercase(Locale.ROOT)
-        setTextColor(0x99FFFFFF.toInt())
+        setTextColor(getColor(R.color.text_secondary))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         letterSpacing = 0.1f
         setPadding(dp(12), dp(12), dp(12), dp(4))
@@ -835,9 +883,11 @@ class MainActivity : Activity() {
         val bps = recorder?.lastSegmentBitrate?.takeIf { it > 0 } ?: 2_700_000L
         val gb = bufferMinutes * 60.0 * bps / 8 / 1e9
         val free = timeshiftRoot().let { it.mkdirs(); it.usableSpace } / 1e9
-        val warn = if (gb > free - 0.3) "  (only ${"%.1f".format(Locale.US, free)} GB free)" else ""
-        return String.format(Locale.US, "%d min  ~%.1f GB%s", bufferMinutes, gb, warn)
+        return if (gb > free - 0.3) getString(R.string.buffer_size_low, bufferMinutes, gb, free)
+        else getString(R.string.buffer_size, bufferMinutes, gb)
     }
+
+    private fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
 
     private fun toggleTimeshift() {
         timeshiftEnabled = !timeshiftEnabled
@@ -903,11 +953,11 @@ class MainActivity : Activity() {
         if (target <= pos.liveMs - 1_000) {
             p.seekTo(target)
             adPlaying = false
-            showMessage("Skipped ads (" + clock(target - pos.positionMs) + ")")
+            showMessage(getString(R.string.ads_skipped, clock(target - pos.positionMs)))
         } else if (target - pos.positionMs > 3_000 && !liveAdNoticeShown) {
             // Not enough video after the ads yet: they are airing now.
             liveAdNoticeShown = true
-            showMessage("Ads can't be skipped at the live point.\nWatch a few minutes behind live to skip them.")
+            showMessage(getString(R.string.ads_live))
         }
     }
 
@@ -926,12 +976,104 @@ class MainActivity : Activity() {
         channelHeader.visibility = options
         subtitlesRow.view.visibility = options
         subtitlesRow.refresh()
+        // Marks the channel that is playing, for when the focus moves away from it.
+        channels.indices.forEach {
+            (menu.getChildAt(1 + it) as TextView)
+                .setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (it == current) R.drawable.ic_play else 0, 0)
+        }
         menuScroll.visibility = View.VISIBLE
+        transport.visibility = View.GONE // it would run under the menu
+        helpStep(HelpStep.MENU)
         menu.getChildAt(1 + current).requestFocus() // after the "Channels" header
     }
 
     private fun hideMenu() {
+        if (menuScroll.visibility != View.VISIBLE) return
         menuScroll.visibility = View.GONE
+        if (player?.playWhenReady == false) showTransport() // still paused
+    }
+
+    // ---- Remote control help ----
+
+    /** What the viewer has to have done for the help to close by itself. */
+    private enum class HelpStep { CHANNEL, PAUSE, MENU }
+
+    /**
+     * Shows the help on the first runs of a new install, until the viewer closes it or uses a button.
+     * Not when something else opened the app on a channel ([tuned]): nobody may be holding the remote.
+     */
+    private fun openHelpOnFirstRun(tuned: Boolean) {
+        val prefs = getPreferences(MODE_PRIVATE)
+        val knowsApp = prefs.contains(PREF_CHANNEL_NAME) || prefs.contains(PREF_CHANNEL)
+        val runs = prefs.getInt(PREF_HELP_RUNS, if (knowsApp) HELP_MAX_RUNS else 0)
+        if (tuned && runs == 0) {
+            // Remember that it is still due: playing saves a channel, which looks like an old install.
+            prefs.edit().putInt(PREF_HELP_RUNS, 0).apply()
+        }
+        if (tuned || runs >= HELP_MAX_RUNS) return
+        prefs.edit().putInt(PREF_HELP_RUNS, runs + 1).apply()
+        openHelp()
+    }
+
+    private fun openHelp() {
+        helpOpen = true
+        helpDone.clear()
+        helpRemote.reset()
+        main.removeCallbacks(finishHelp)
+        applyStatsVisibility() // same corner
+        placeError()
+        help.animate().cancel()
+        help.alpha = 0f
+        help.visibility = View.VISIBLE
+        help.animate().alpha(1f).setDuration(HELP_FADE_MS).withEndAction(null)
+        if (player != null && !waitingForPicture) startHelpTimeout()
+    }
+
+    /** [seen] is false when it timed out without a button press: then the next run shows it again. */
+    private fun closeHelp(seen: Boolean = true) {
+        if (!helpOpen) return
+        helpOpen = false
+        main.removeCallbacks(finishHelp)
+        main.removeCallbacks(helpTimeout)
+        if (seen) getPreferences(MODE_PRIVATE).edit().putInt(PREF_HELP_RUNS, HELP_MAX_RUNS).apply()
+        help.animate().alpha(0f).setDuration(HELP_FADE_MS).withEndAction {
+            help.visibility = View.GONE
+            applyStatsVisibility()
+            placeError()
+        }
+        showTvChannelsNotice()
+    }
+
+    /** Errors show at the top center, or between the channel's name and the help while that is open. */
+    private fun placeError() {
+        errorText.layoutParams = (errorText.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.TOP or if (helpOpen) Gravity.START else Gravity.CENTER_HORIZONTAL
+            topMargin = dp(if (helpOpen) 140 else 32)
+            marginStart = dp(32)
+            marginEnd = if (helpOpen) dp(32) + help.layoutParams.width + dp(16) else dp(32)
+        }
+    }
+
+    /** Counts from the last channel's first picture, so a slow start doesn't use up the time. */
+    private fun startHelpTimeout() {
+        main.removeCallbacks(helpTimeout)
+        if (helpOpen) main.postDelayed(helpTimeout, HELP_TIMEOUT_MS)
+    }
+
+    private fun helpStep(step: HelpStep) {
+        if (!helpOpen) return
+        helpDone += step
+        if (helpDone.size == HelpStep.values().size) {
+            main.removeCallbacks(finishHelp)
+            main.postDelayed(finishHelp, 1_200) // long enough to see the last button light up
+        }
+    }
+
+    /** Marks a button the viewer pressed in the player. */
+    private fun helpButton(button: RemoteView.Button, step: HelpStep? = null) {
+        if (!helpOpen) return
+        helpRemote.markUsed(button)
+        step?.let(::helpStep)
     }
 
     // ---- Keys ----
@@ -951,8 +1093,10 @@ class MainActivity : Activity() {
                 (event.isLongPress || event.eventTime - event.downTime >= LONG_PRESS_MS)
             ) {
                 okLongPress = true
+                helpButton(RemoteView.Button.OK)
                 showMenu()
             } else if (event.action == KeyEvent.ACTION_UP) {
+                helpButton(RemoteView.Button.OK, HelpStep.PAUSE)
                 togglePause()
             }
             return true
@@ -960,7 +1104,10 @@ class MainActivity : Activity() {
 
         if (!down) return super.dispatchKeyEvent(event)
         when (code) {
-            KeyEvent.KEYCODE_BACK -> if (menuOpen) { hideMenu(); return true }
+            KeyEvent.KEYCODE_BACK -> when {
+                menuOpen -> { hideMenu(); return true }
+                helpOpen -> { closeHelp(); return true }
+            }
             KeyEvent.KEYCODE_CHANNEL_UP -> { switchBy(1); return true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { switchBy(-1); return true }
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> { digit(code - KeyEvent.KEYCODE_0); return true }
@@ -975,7 +1122,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_CAPTIONS -> {
                 if (channels[current].subtitledPlayerId != null) {
                     toggleSubtitles()
-                    showMessage(if (subtitlesEnabled) "Subtitles on" else "Subtitles off")
+                    showMessage(getString(if (subtitlesEnabled) R.string.subtitles_on else R.string.subtitles_off))
                 }
                 return true
             }
@@ -996,10 +1143,31 @@ class MainActivity : Activity() {
             return super.dispatchKeyEvent(event)
         }
         when (code) {
-            KeyEvent.KEYCODE_DPAD_UP -> { switchBy(1); return true }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { switchBy(-1); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-seekStep(event)); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(seekStep(event)); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                helpButton(RemoteView.Button.UP, HelpStep.CHANNEL)
+                switchBy(1)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // The bottom bar says so. A way into the menu that needs no long press.
+                if (transport.visibility == View.VISIBLE && transportFromKey) {
+                    showMenu()
+                } else {
+                    helpButton(RemoteView.Button.DOWN, HelpStep.CHANNEL)
+                    switchBy(-1)
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                helpButton(RemoteView.Button.LEFT)
+                seekBy(-seekStep(event))
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                helpButton(RemoteView.Button.RIGHT)
+                seekBy(seekStep(event))
+                return true
+            }
         }
         return super.dispatchKeyEvent(event)
     }
@@ -1032,7 +1200,7 @@ class MainActivity : Activity() {
         val n = typedNumber
         typedNumber = 0
         if (n in 1..channels.size) { hideMenu(); loadChannel(n - 1, showBadge = true) }
-        else showMessage("No channel $n")
+        else showMessage(getString(R.string.no_channel, n))
     }
 
     private fun switchBy(delta: Int) {
@@ -1042,8 +1210,8 @@ class MainActivity : Activity() {
     private fun showBadge() {
         val text = SpannableStringBuilder("${current + 1}  ${channels[current].name}")
         val start = text.length
-        if (subtitlesActive()) text.append("\nSubtitles on (automatic, may be inaccurate)")
-        text.append("\nHold OK for menu")
+        if (subtitlesActive()) text.append("\n").append(getString(R.string.badge_subtitles))
+        text.append("\n").append(getString(R.string.badge_menu))
         text.setSpan(RelativeSizeSpan(0.5f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         showBadgeText(text)
     }
@@ -1072,12 +1240,15 @@ class MainActivity : Activity() {
 
     private fun applyStatsVisibility() {
         main.removeCallbacks(updateStats)
-        statsView.visibility = if (statsVisible) View.VISIBLE else View.GONE
-        if (statsVisible) updateStats.run()
+        val show = statsVisible && !helpOpen
+        statsView.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) updateStats.run()
     }
 
+    /** The stats overlay is for debugging and stays in English. */
     private fun statsExtra(): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
+        lastError?.let { out += "Error" to it.take(60) }
         livePosition()?.let { out += "Position" to (if (it.behindMs < 3_000) "live" else "−" + clock(it.behindMs)) }
         if (subtitlesActive()) {
             val ago = (SystemClock.elapsedRealtime() - lastCueAtMs) / 1000
@@ -1136,6 +1307,7 @@ class MainActivity : Activity() {
         fun tuneIntent(context: Context, channel: String): Intent =
             Intent(ACTION_TUNE).setClass(context, MainActivity::class.java).putExtra(EXTRA_CHANNEL, channel)
 
+        private const val TAG = "MainActivity"
         private const val REQ_GRID = 1
         private const val REQ_ORDER = 2
         private const val PREF_HIDDEN_NOTICE = "hidden_tv_channels_notice"
@@ -1150,6 +1322,10 @@ class MainActivity : Activity() {
         /** The Subtitles option, for the TV input. The file name is the one [getPreferences] uses. */
         fun subtitlesSetting(context: Context): Boolean =
             context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getBoolean(PREF_SUBTITLES, false)
+        private const val PREF_HELP_RUNS = "help_runs"
+        private const val HELP_MAX_RUNS = 3
+        private const val HELP_TIMEOUT_MS = 40_000L
+        private const val HELP_FADE_MS = 200L
         private const val PREF_SKIP_ADS = "skip_ads"
         private const val DEFAULT_BUFFER_MINUTES = 30
         private val BUFFER_OPTIONS = listOf(5, 10, 15, 20, 30, 45, 60, 90, 120, 180)

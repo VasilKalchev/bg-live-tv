@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Tells "no internet" from a channel that is down. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Publish channels and guide data to the TV's channel app. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <!-- Keeps the guide refresh job scheduled across reboots. -->
@@ -10,8 +12,11 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- Without enableOnBackInvokedCallback="false", Android 16 doesn't send BACK as a key, and it
+         would leave the app instead of closing the menu. -->
     <application
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="false"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

@@ -25,7 +25,8 @@ class TimeshiftRecorder(
     private val dir: File,
     maxDurationMs: Long,
     private val onReady: (File) -> Unit,
-    private val onStatus: (String?) -> Unit,
+    /** The error after repeated failures, null once it records again. */
+    private val onStatus: (Exception?) -> Unit,
 ) {
     private class Segment(val index: Long, val durationMs: Long, val file: File, val bytes: Long, val discontinuity: Boolean)
 
@@ -133,7 +134,7 @@ class TimeshiftRecorder(
                         stream?.let(StreamCache::forgetVariant)
                     }
                     if (failures >= 3) stream = null
-                    if (failures >= 2) onStatus("Recording problem: ${e.message}\nRetrying…")
+                    if (failures >= 2) onStatus(e)
                     Thread.sleep((failures * 2_000L).coerceAtMost(15_000L))
                 }
             }

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.TextureView
@@ -100,8 +101,8 @@ class GridActivity : Activity() {
             setPadding(dp(24), dp(12), dp(24), dp(16))
         }
         hint = TextView(this).apply {
-            text = "Channels  ·  only the selected one plays, the others refresh one at a time  ·  OK watch  ·  BACK return"
-            setTextColor(0xB0FFFFFF.toInt())
+            setText(R.string.grid_hint)
+            setTextColor(getColor(R.color.text_secondary))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setPadding(dp(4), 0, 0, dp(6))
         }
@@ -244,6 +245,7 @@ class GridActivity : Activity() {
     }
 
     private fun fail(tile: Tile, message: String) {
+        Log.w("GridActivity", "${tile.channel.name}: $message") // the tile only says it isn't loading
         release(tile, snapshot = true)
         tile.error = message
         tile.retryAt = SystemClock.elapsedRealtime() + RETRY_MS
@@ -325,7 +327,7 @@ class GridActivity : Activity() {
     /** The channel's logo stands in for the picture until the tile has one. */
     private fun showLogo(tile: Tile) = ChannelLogos.load(this, tile.channel.name) {
         if (tile.snapshotAt > 0) return@load
-        tile.image.setPadding(dp(24), dp(8), dp(24), dp(36)) // above the name
+        tile.image.setPadding(dp(20), dp(24), dp(20), dp(10)) // below the status
         tile.image.setImageBitmap(it)
     }
 
@@ -343,16 +345,20 @@ class GridActivity : Activity() {
         val now = SystemClock.elapsedRealtime()
         for (t in tiles) {
             t.status.text = when {
-                t.slot != null && t.slot === live && t.firstFrameAt > 0 -> "● live"
-                t.slot != null && t.slot === live -> "loading…"
-                t.slot != null && t.snapshotAt == 0L -> "loading…"
-                t.slot != null -> "refreshing, ${(now - t.snapshotAt) / 1000} s ago"
-                t.error != null -> "error: ${t.error}"
-                t.snapshotAt > 0 -> "${(now - t.snapshotAt) / 1000} s ago"
-                else -> "waiting"
+                t.slot != null && t.slot === live && t.firstFrameAt > 0 -> getString(R.string.tile_live)
+                t.slot != null && t.slot === live -> getString(R.string.tile_loading)
+                t.slot != null && t.snapshotAt == 0L -> getString(R.string.tile_loading)
+                t.slot == null && t.error != null -> getString(R.string.tile_error)
+                t.snapshotAt > 0 -> ago(now - t.snapshotAt)
+                else -> null // waiting for its turn: the logo is enough
             }
-            t.status.setTextColor(if (t.slot === live && t.firstFrameAt > 0) 0xFFFF6E6E.toInt() else 0xE0FFFFFF.toInt())
+            t.status.visibility = if (t.status.text.isEmpty()) View.GONE else View.VISIBLE
+            t.status.setTextColor(if (t.slot === live && t.firstFrameAt > 0) getColor(R.color.text_live) else getColor(R.color.text))
         }
+    }
+
+    private fun ago(ms: Long) = (ms / 1000).toInt().let {
+        if (it < 60) getString(R.string.tile_seconds_ago, it) else getString(R.string.tile_minutes_ago, it / 60)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -367,7 +373,7 @@ class GridActivity : Activity() {
 
     companion object {
         const val EXTRA_CHANNEL = "channel"
-        private const val COLUMNS = 4
+        private const val COLUMNS = 5
         private const val SETTLE_MS = 700L // after the first frame, so the snapshot isn't a half-decoded picture
         private const val SNAPSHOT_GAP_MS = 5_000L
         private const val LOAD_TIMEOUT_MS = 25_000L

@@ -10,7 +10,7 @@ class TvSetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply {
-            text = "Adding channels…"
+            setText(R.string.setup_adding)
             textSize = 24f
             gravity = Gravity.CENTER
         })
