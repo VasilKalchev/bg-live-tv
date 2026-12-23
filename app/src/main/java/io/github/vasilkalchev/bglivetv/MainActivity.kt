@@ -77,6 +77,11 @@ class MainActivity : Activity() {
     private lateinit var transportHint: TextView
     private lateinit var help: View
     private lateinit var helpRemote: RemoteView
+    private lateinit var guide: GuideView
+    private lateinit var reminderCard: View
+    private var reminder: Reminder? = null // on screen now
+    private var reminderShownAt = 0L
+    private var reminderOkDown = false
 
     private var stats: StatsTracker? = null
     private var statsVisible = false
@@ -120,6 +125,7 @@ class MainActivity : Activity() {
     private val helpTimeout = Runnable { closeHelp(seen = helpDone.isNotEmpty() || helpRemote.anyUsed) }
 
     private val hideBadge = Runnable { badge.visibility = View.GONE }
+    private val hideReminder = Runnable { closeReminder() }
     private val refreshToken = Runnable { reloadFresh() }
     private val retry = Runnable { reloadFresh() }
     private val hideTransport = Runnable { if (player?.playWhenReady != false) transport.visibility = View.GONE }
@@ -141,6 +147,8 @@ class MainActivity : Activity() {
         override fun run() {
             checkSpeedAtLiveEdge()
             if (transport.visibility == View.VISIBLE) renderTransport()
+            guide.tick()
+            checkReminders()
             main.postDelayed(this, 500)
         }
     }
@@ -149,7 +157,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         // Publish our channels and guide to the TV's channel app (fails harmlessly without a TV database).
-        TvChannelSync.syncInBackground(this, updateChannels = true) { main.post(::checkHiddenTvChannels) }
+        TvChannelSync.syncInBackground(this, updateChannels = true) {
+            main.post {
+                checkHiddenTvChannels()
+                refreshProgramme() // a new install has no guide until now
+            }
+        }
         GuideSyncJob.schedule(this)
         channels = ChannelOrder.channels(this)
         ChannelLogos.preload(this, channels.map { it.name })
@@ -169,6 +182,10 @@ class MainActivity : Activity() {
         transportHint = findViewById(R.id.transport_hint)
         help = findViewById(R.id.help)
         helpRemote = findViewById(R.id.help_remote)
+        reminderCard = findViewById(R.id.reminder)
+        guide = findViewById(R.id.guide)
+        guide.onTune = { guide.close(); tune(it) }
+        guide.onClose = { if (player?.playWhenReady == false) showTransport() } // still paused
         val prefs = getPreferences(MODE_PRIVATE)
         // Remembered by name so reordering the list keeps the same channel.
         current = channels.indexOfFirst { it.name == prefs.getString(PREF_CHANNEL_NAME, null) }.takeIf { it >= 0 }
@@ -190,7 +207,9 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (tuneFrom(intent) && player != null) loadChannel(current, showBadge = true)
+        if (!tuneFrom(intent)) return
+        guide.close()
+        if (player != null) loadChannel(current, showBadge = true)
     }
 
     /** Handles the [ACTION_TUNE] intent (sent by Home Assistant): selects the channel named in the extra. */
@@ -228,11 +247,69 @@ class MainActivity : Activity() {
         stats = null
         pendingSeekMs = C.TIME_UNSET
         transport.visibility = View.GONE
+        closeReminder()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         io.shutdownNow()
+    }
+
+    /** Switches to a channel picked in the menu, the guide or a reminder. */
+    private fun tune(index: Int) {
+        if (index != current) loadChannel(index, showBadge = true) else showBadge()
+    }
+
+    private fun openGuide() {
+        hideMenu()
+        closeHelp()
+        guide.open(channels, current)
+    }
+
+    /** Shows the message for a programme with a reminder once it starts, or later if the app was closed. */
+    private fun checkReminders() {
+        if (reminder != null || helpOpen || menuScroll.visibility == View.VISIBLE) return // one thing at a time
+        val now = System.currentTimeMillis()
+        val due = Reminders.takeDue(this, now) ?: return
+        val index = channels.indexOfFirst { it.name == due.channel }
+        if (index < 0) return
+        if (index == current && !guide.isOpen) return showMessage(getString(R.string.reminder_here, due.title))
+        reminder = due
+        reminderShownAt = SystemClock.elapsedRealtime()
+        reminderOkDown = false
+        findViewById<TextView>(R.id.reminder_when).text =
+            if (now - due.startMs < 2 * 60_000L) getString(R.string.reminder_now, due.channel)
+            else getString(R.string.reminder_since, due.channel, GuideTimes.clock(due.startMs))
+        findViewById<TextView>(R.id.reminder_title).text = due.title
+        findViewById<TextView>(R.id.reminder_keys).setText(R.string.reminder_keys)
+        reminderCard.visibility = View.VISIBLE
+        main.postDelayed(hideReminder, REMINDER_MS)
+    }
+
+    private fun closeReminder() {
+        main.removeCallbacks(hideReminder)
+        reminder = null
+        reminderCard.visibility = View.GONE
+    }
+
+    /** OK and BACK belong to the reminder while it shows. */
+    private fun reminderKey(event: KeyEvent): Boolean {
+        val due = reminder ?: return false
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (down) closeReminder()
+            return true
+        }
+        if (!isConfirm(event.keyCode)) return false
+        // A press that began before the message, or just as it appeared, was meant for something else.
+        if (down && event.repeatCount == 0) {
+            reminderOkDown = SystemClock.elapsedRealtime() - reminderShownAt > REMINDER_GRACE_MS
+        } else if (!down && reminderOkDown) {
+            closeReminder()
+            guide.close()
+            channels.indexOfFirst { it.name == due.channel }.takeIf { it >= 0 }?.let(::tune)
+        }
+        return true
     }
 
     private fun openGrid() {
@@ -625,12 +702,12 @@ class MainActivity : Activity() {
         main.removeCallbacks(refreshProgramme)
         val name = channels.getOrNull(current)?.name ?: return
         io.execute {
-            val now = TvChannelSync.nowPlaying(this, name)
+            val now = GuideStore.get(this).at(name, System.currentTimeMillis())
             main.post {
                 if (mediaSession == null || channels.getOrNull(current)?.name != name) return@post
-                nowTitle = now?.first
+                nowTitle = now?.title
                 updateMediaSession()
-                val wait = now?.second?.let { it - System.currentTimeMillis() + 1_000 } ?: 10 * 60_000L
+                val wait = now?.endMs?.let { it - System.currentTimeMillis() + 1_000 } ?: 10 * 60_000L
                 main.postDelayed(refreshProgramme, wait.coerceIn(30_000L, 60 * 60_000L))
             }
         }
@@ -824,9 +901,10 @@ class MainActivity : Activity() {
         channels.forEachIndexed { i, ch ->
             menu.addView(menuRow("${ChannelOrder.paddedNumber(i)}   ${ch.name}") {
                 hideMenu()
-                if (i != current) loadChannel(i, showBadge = true) else showBadge()
+                tune(i)
             })
         }
+        menu.addView(menuRow(getString(R.string.menu_guide), icon = R.drawable.ic_guide) { openGuide() })
         menu.addView(menuRow(getString(R.string.menu_grid), icon = R.drawable.ic_grid) { openGrid() })
         menu.addView(menuRow(getString(R.string.arrange_channels), icon = R.drawable.ic_reorder) { openChannelOrder() })
         // Options of the channel that is playing, hidden for channels without any.
@@ -1083,6 +1161,13 @@ class MainActivity : Activity() {
         val down = event.action == KeyEvent.ACTION_DOWN
         val menuOpen = menuScroll.visibility == View.VISIBLE
 
+        if (reminderKey(event)) return true
+        if (guide.isOpen) {
+            if (guide.onKey(event)) return true
+            // Numbers and MENU lead back to the player.
+            if (down && (code == KeyEvent.KEYCODE_MENU || code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9)) guide.close()
+        }
+
         // OK: short press pauses, long press opens the menu.
         if (isConfirm(code) && okLongPress) {
             if (event.action == KeyEvent.ACTION_UP) okLongPress = false
@@ -1118,7 +1203,7 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
             KeyEvent.KEYCODE_MEDIA_NEXT -> { goLive(); return true }
             KeyEvent.KEYCODE_INFO -> { toggleStats(); return true }
-            KeyEvent.KEYCODE_GUIDE -> { openGrid(); return true }
+            KeyEvent.KEYCODE_GUIDE -> { openGuide(); return true }
             KeyEvent.KEYCODE_CAPTIONS -> {
                 if (channels[current].subtitledPlayerId != null) {
                     toggleSubtitles()
@@ -1326,6 +1411,8 @@ class MainActivity : Activity() {
         private const val HELP_MAX_RUNS = 3
         private const val HELP_TIMEOUT_MS = 40_000L
         private const val HELP_FADE_MS = 200L
+        private const val REMINDER_MS = 60_000L
+        private const val REMINDER_GRACE_MS = 800L
         private const val PREF_SKIP_ADS = "skip_ads"
         private const val DEFAULT_BUFFER_MINUTES = 30
         private val BUFFER_OPTIONS = listOf(5, 10, 15, 20, 30, 45, 60, 90, 120, 180)

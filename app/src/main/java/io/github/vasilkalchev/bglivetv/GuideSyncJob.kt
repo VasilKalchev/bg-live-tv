@@ -15,7 +15,9 @@ import android.content.Context
 class GuideSyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            val ok = runCatching { TvChannelSync.sync(applicationContext, updateChannels = false) }.getOrDefault(false)
+            // The sync fails on devices without a TV database; the app's own guide still needs the data.
+            runCatching { TvChannelSync.sync(applicationContext, updateChannels = false) }
+            val ok = GuideStore.refresh(applicationContext)
             jobFinished(params, !ok)
         }.start()
         return true

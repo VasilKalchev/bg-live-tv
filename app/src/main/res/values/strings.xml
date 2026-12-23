@@ -70,6 +70,8 @@
     <string name="tile_error">not loading</string>
     <string name="tile_seconds_ago">%1$d s ago</string>
     <string name="tile_minutes_ago">%1$d min ago</string>
+    <string name="tile_now_next">"%1$s: %2$s until %3$s  ·  Next: %4$s"</string>
+    <string name="tile_now">"%1$s: %2$s until %3$s"</string>
 
     <!-- Arrange channels screen. -->
     <string name="order_help">OK picks a channel up, ▲ ▼ move it, OK puts it down.\nThe TV\'s channel list uses the same order. BACK closes.</string>
@@ -82,4 +84,29 @@
     <string name="setup_adding">Adding channels…</string>
     <string name="open_in_app">Open in BG live TV</string>
     <string name="media_live">Live, channel %1$d</string>
+
+    <!-- Guide: what every channel shows at a time (left), and one channel's programmes (right). -->
+    <string name="menu_guide">Guide</string>
+    <string name="guide_now">Now</string>
+    <string name="guide_today">Today</string>
+    <string name="guide_tomorrow">Tomorrow</string>
+    <string name="guide_none">No guide for this time</string>
+    <string name="guide_channel_empty">There is no guide for this channel right now.</string>
+    <string name="guide_loading">Loading the guide…</string>
+    <string name="guide_failed">The guide didn\'t load.\nCheck the TV\'s internet connection and press OK to try again.</string>
+    <string name="guide_hint">"▲ ▼ channel  ·  ◀\uFE0E ▶\uFE0E time  ·  OK shows the channel\'s programmes  ·  BACK closes"</string>
+    <string name="guide_hint_no_guide">"▲ ▼ channel  ·  ◀\uFE0E ▶\uFE0E time  ·  OK switches to the channel  ·  BACK closes"</string>
+    <string name="guide_hint_day">"▲ ▼ programme  ·  BACK returns to the channels"</string>
+    <string name="guide_hint_loading">BACK closes</string>
+    <string name="guide_hint_failed">"OK tries again  ·  BACK closes"</string>
+    <string name="guide_ok_watch">OK switches to %1$s</string>
+    <string name="guide_ok_remind">OK sets a reminder</string>
+    <string name="guide_ok_forget">You\'ll get a reminder if BG live TV is open. OK removes it.</string>
+    <string name="guide_reminder_set">Reminder set</string>
+
+    <!-- A programme with a reminder has started. %1$s is the channel, %2$s a time. -->
+    <string name="reminder_now">Starting now on %1$s</string>
+    <string name="reminder_since">On %1$s since %2$s</string>
+    <string name="reminder_keys">"OK switches to it  ·  BACK closes"</string>
+    <string name="reminder_here">Starting now: %1$s</string>
 </resources>

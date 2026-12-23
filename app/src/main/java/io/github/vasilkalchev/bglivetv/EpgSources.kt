@@ -37,14 +37,15 @@ data class ChannelMeta(
 
 /**
  * Free hosted XMLTV guides for Bulgarian channels. They carry the same schedules but different details:
- *  - open-epg.com: all our channels, descriptions and episode numbers. The main source.
+ *  - open-epg.com: all our channels, descriptions and episode numbers, a bit over a day ahead. The main
+ *    source. It renamed its file and all channel IDs in 2026; its list is at open-epg.com/app/guides.php.
  *  - epgshare01.online: genres, posters and ratings for some programmes. Used to enrich the main source.
  *  - iptv-epg.org: sparse details but about 6 days ahead. Used to extend the guide past the others.
  * Each source is a fallback for the others: a channel takes its schedule from the first source that has it.
  */
 object EpgSources {
     private const val TAG = "EpgSources"
-    private const val OPEN_EPG = "https://www.open-epg.com/files/bulgaria2.xml.gz"
+    private const val OPEN_EPG = "https://www.open-epg.com/files/bulgaria.xml.gz"
     private const val EPG_SHARE = "https://epgshare01.online/epgshare01/epg_ripper_BG1.xml.gz"
     private const val IPTV_EPG = "https://iptv-epg.org/files/epg-bg.xml.gz"
     // 512 px wide logos drawn for dark backgrounds, from one commit so they can't change or go.
@@ -52,27 +53,28 @@ object EpgSources {
 
     /** Keyed by [Channel.name]. */
     val meta = mapOf(
-        "BNT 1" to ChannelMeta("БНТ 1 HD.bg", "БНТ1.bg", "БНТ1.bg", "$LOGOS/bulgaria/bnt-1-bg.png"),
-        "BNT 2" to ChannelMeta("БНТ 2 HD.bg", "БНТ2.bg", "БНТ2.bg", "$LOGOS/bulgaria/bnt-2-bg.png"),
-        "BNT 3" to ChannelMeta("БНТ 3 HD.bg", "БНТ.HD.bg", "БНТ.bg", "$LOGOS/bulgaria/bnt-3-bg.png"),
-        "BNT 4" to ChannelMeta("БНТ 4 HD.bg", "БНТ.Свят.bg", "БНТСвят.bg", "$LOGOS/bulgaria/bnt-4-bg.png"),
-        "Nova" to ChannelMeta("NOVA HD.bg", "Нова.телевизия.bg", "Нователевизия.bg", "$LOGOS/bulgaria/nova-bg.png"),
-        "Nova News" to ChannelMeta("Nova News HD.bg", "NOVANEWS.bg", "NOVANEWS.bg", "$LOGOS/bulgaria/nova-news-bg.png"),
-        "bTV" to ChannelMeta("bTV HD.bg", "bTV.bg", "bTV.bg", "$LOGOS/bulgaria/btv-bg.png"),
+        "BNT 1" to ChannelMeta("BNT1.bg", "БНТ1.bg", "БНТ1.bg", "$LOGOS/bulgaria/bnt-1-bg.png"),
+        "BNT 2" to ChannelMeta("BNT2.bg", "БНТ2.bg", "БНТ2.bg", "$LOGOS/bulgaria/bnt-2-bg.png"),
+        "BNT 3" to ChannelMeta("BNT3.bg", "БНТ.HD.bg", "БНТ.bg", "$LOGOS/bulgaria/bnt-3-bg.png"),
+        "BNT 4" to ChannelMeta("BNT4.bg", "БНТ.Свят.bg", "БНТСвят.bg", "$LOGOS/bulgaria/bnt-4-bg.png"),
+        "Nova" to ChannelMeta("NOVA.bg", "Нова.телевизия.bg", "Нователевизия.bg", "$LOGOS/bulgaria/nova-bg.png"),
+        "Nova News" to ChannelMeta("NovaNews.bg", "NOVANEWS.bg", "NOVANEWS.bg", "$LOGOS/bulgaria/nova-news-bg.png"),
+        "bTV" to ChannelMeta("bTV.bg", "bTV.bg", "bTV.bg", "$LOGOS/bulgaria/btv-bg.png"),
         "Bulgaria ON AIR" to ChannelMeta(
-            "BulgariaOnAir HD.bg", "България.он.еър.bg", "Българияонеър.bg", "$LOGOS/bulgaria/bulgaria-on-air-bg.png",
+            "BulgariaOnAir.bg", "България.он.еър.bg", "Българияонеър.bg", "$LOGOS/bulgaria/bulgaria-on-air-bg.png",
         ),
         "Bloomberg TV" to ChannelMeta(
-            "Bloomberg BG.bg", "Bloomberg.TV.Bulgaria.bg", "BloombergTVBulgaria.bg", "$LOGOS/bulgaria/bloomberg-tv-bulgaria-bg.png",
+            "BloombergTVBulgaria.bg", "Bloomberg.TV.Bulgaria.bg", "BloombergTVBulgaria.bg", "$LOGOS/bulgaria/bloomberg-tv-bulgaria-bg.png",
         ),
+        // open-epg's "Ru" is only part of the ID: the guide is Euronews Bulgaria's, in Bulgarian.
         // iptv-epg's "Euronews.bg" is the international English channel, not Euronews Bulgaria.
-        "Euronews BG" to ChannelMeta("Euronews BG HD.bg", null, null, "https://euronews.bg/wp-content/uploads/2024/10/logo-small-1024x1024.png"),
-        "TV1" to ChannelMeta("TV 1 HD.bg", "TV1.bg", "TV1.bg", "https://upload.wikimedia.org/wikipedia/commons/6/64/Tv1-new.png"),
-        "The Voice" to ChannelMeta("The Voice HD.bg", "The.Voice.bg", "TheVoice.bg", "$LOGOS/bulgaria/the-voice-bg.png"),
-        "City TV" to ChannelMeta("City TV HD.bg", null, null, "$LOGOS/bulgaria/city-tv-bg.png"),
-        "DSTV" to ChannelMeta("DSTV HD.bg", null, null, "$LOGOS/bulgaria/dstv-bg.png"),
-        "Kanal 3" to ChannelMeta("Kanal 3 HD.bg", null, "Kanal3.bg", "https://kanal3.org/wp-content/uploads/2022/12/cropped-K3-Logo-100x100-1-270x270.png"),
-        "Eurocom" to ChannelMeta("Евроком HD.bg", "Евроком.НКТВ.bg", "Eurocom.bg", "$LOGOS/bulgaria/evrokom-bg.png"),
+        "Euronews BG" to ChannelMeta("EuronewsBGRu.bg", null, null, "https://euronews.bg/wp-content/uploads/2024/10/logo-small-1024x1024.png"),
+        "TV1" to ChannelMeta("TV1.bg", "TV1.bg", "TV1.bg", "https://upload.wikimedia.org/wikipedia/commons/6/64/Tv1-new.png"),
+        "The Voice" to ChannelMeta("TheVoice.bg", "The.Voice.bg", "TheVoice.bg", "$LOGOS/bulgaria/the-voice-bg.png"),
+        "City TV" to ChannelMeta("CityTV.bg", null, null, "$LOGOS/bulgaria/city-tv-bg.png"),
+        "DSTV" to ChannelMeta("DSTV.bg", null, null, "$LOGOS/bulgaria/dstv-bg.png"),
+        "Kanal 3" to ChannelMeta("Kanal3.bg", null, "Kanal3.bg", "https://kanal3.org/wp-content/uploads/2022/12/cropped-K3-Logo-100x100-1-270x270.png"),
+        "Eurocom" to ChannelMeta("Evrokom.bg", "Евроком.НКТВ.bg", "Eurocom.bg", "$LOGOS/bulgaria/evrokom-bg.png"),
         "DW" to ChannelMeta("DW.bg", null, "DWTV.bg", "$LOGOS/international/dw-int.png"),
     )
 
@@ -100,7 +102,7 @@ object EpgSources {
         return result
     }
 
-    private fun merge(lists: List<List<Programme>>): List<Programme> {
+    internal fun merge(lists: List<List<Programme>>): List<Programme> {
         val primaryIndex = lists.indexOfFirst { it.isNotEmpty() }
         if (primaryIndex < 0) return emptyList()
         val others = lists.filterIndexed { i, l -> i != primaryIndex && l.isNotEmpty() }
@@ -132,7 +134,27 @@ object EpgSources {
     }
 
     /** Sources spell titles slightly differently ("Проект Живот", "Проект: Живот - ..."). */
-    private fun titleKey(title: String) = title.lowercase().filter { it.isLetterOrDigit() }.take(8)
+    internal fun titleKey(title: String) = title.lowercase().filter { it.isLetterOrDigit() }.take(8)
+
+    private val dash = Regex(" [-–] ")
+    private val matchDetails = Regex("кръг|финал|футбол|баскетбол|волейбол|хандбал|тенис", RegexOption.IGNORE_CASE)
+
+    /**
+     * iptv-epg.org puts the description in the title: "Анфас - авторско предаване за култура на ТВ1".
+     * Returns the title and the description, or null if the dash belongs to the title, as in a
+     * match: "Бохум - Магдебург. 16 кръг, Футбол: Втора Бундеслига".
+     */
+    internal fun splitTitle(title: String): Pair<String, String>? {
+        for (m in dash.findAll(title)) {
+            val name = title.substring(0, m.range.first)
+            val rest = title.substring(m.range.last + 1)
+            if (name.length < 3 || rest.isEmpty() || name.endsWith("1/8") || name.endsWith("1/4")) continue
+            val describes = rest[0].isLowerCase() || rest[0] == '/' ||
+                (rest.length >= 40 && !matchDetails.containsMatchIn(rest))
+            if (describes) return name.trim() to rest.trim()
+        }
+        return null
+    }
 
     private fun load(url: String, ids: List<String>): Map<String, List<Programme>> {
         if (ids.isEmpty()) return emptyMap()
@@ -209,11 +231,13 @@ object EpgSources {
             }
         }
         if (title.isNullOrEmpty() || stop <= start) return null
+        // epgshare01 marks reruns as "/п/." with nothing else.
+        val description = desc?.takeIf { it.isNotEmpty() && it != "/п/." }
+        val split = splitTitle(title)
         return Programme(
-            start, stop, title,
+            start, stop, split?.first ?: title,
             subTitle?.ifEmpty { null },
-            // epgshare01 marks reruns as "/п/." with nothing else.
-            desc?.takeIf { it.isNotEmpty() && it != "/п/." },
+            description ?: split?.second,
             categories.distinct(), episodeNs?.ifEmpty { null }, poster, rating,
         )
     }

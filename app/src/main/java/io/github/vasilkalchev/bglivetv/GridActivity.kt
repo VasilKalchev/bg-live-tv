@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.util.Log
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -60,6 +61,7 @@ class GridActivity : Activity() {
         val video: PlayerView = view.findViewById(R.id.video)
         val image: ImageView = view.findViewById(R.id.snapshot)
         val status: TextView = view.findViewById(R.id.status)
+        val programme: TextView = view.findViewById(R.id.programme)
         var slot: Slot? = null
         var assignId = 0
         var assignedAt = 0L
@@ -77,12 +79,15 @@ class GridActivity : Activity() {
     private val streams = ConcurrentHashMap<Int, Pair<Stream, Long>>()
     private var dai: DaiSession? = null
 
+    private lateinit var nowNext: TextView // what the focused channel shows
     private lateinit var hint: TextView
+    private var guide = Guide.EMPTY
 
     private val tick = object : Runnable {
         override fun run() {
             schedule()
             renderStatus()
+            renderGuide()
             main.postDelayed(this, 500)
         }
     }
@@ -100,6 +105,14 @@ class GridActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(12), dp(24), dp(16))
         }
+        nowNext = TextView(this).apply {
+            setTextColor(getColor(R.color.text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(4), 0, dp(4), dp(2))
+        }
+        column.addView(nowNext)
         hint = TextView(this).apply {
             setText(R.string.grid_hint)
             setTextColor(getColor(R.color.text_secondary))
@@ -135,6 +148,10 @@ class GridActivity : Activity() {
 
         dai = DaiSession(this, adUi, { null }, {})
         tiles[focused].view.requestFocus()
+        GuideStore.open(this) { loaded, _ ->
+            guide = loaded
+            if (!isDestroyed) renderGuide()
+        }
     }
 
     override fun onStart() {
@@ -334,11 +351,31 @@ class GridActivity : Activity() {
     private fun onFocus(index: Int) {
         focused = index
         schedule()
+        renderGuide()
     }
 
     private fun open(index: Int) {
         setResult(RESULT_OK, Intent().putExtra(EXTRA_CHANNEL, index))
         finish()
+    }
+
+    private fun renderGuide() {
+        val now = System.currentTimeMillis()
+        for (t in tiles) t.programme.showText(guide.at(t.channel.name, now)?.title.orEmpty())
+        val name = channels[focused].name
+        val on = guide.at(name, now)
+        val next = guide.next(name, now)
+        nowNext.showText(
+            when {
+                on == null -> name
+                next == null -> getString(R.string.tile_now, name, on.title, GuideTimes.clock(on.endMs))
+                else -> getString(R.string.tile_now_next, name, on.title, GuideTimes.clock(on.endMs), next.title)
+            }
+        )
+    }
+
+    private fun TextView.showText(value: String) {
+        if (text.toString() != value) text = value
     }
 
     private fun renderStatus() {

@@ -61,6 +61,8 @@
     <string name="tile_error">не се зарежда</string>
     <string name="tile_seconds_ago">преди %1$d сек</string>
     <string name="tile_minutes_ago">преди %1$d мин</string>
+    <string name="tile_now_next">"%1$s: %2$s до %3$s  ·  После: %4$s"</string>
+    <string name="tile_now">"%1$s: %2$s до %3$s"</string>
 
     <string name="order_help">OK хваща канал, ▲ ▼ го местят, OK го пуска.\nСписъкът с канали на телевизора е в същия ред. BACK затваря.</string>
     <string name="order_row">"Ред:   ‹  %1$s  ›"</string>
@@ -71,4 +73,27 @@
     <string name="setup_adding">Каналите се добавят…</string>
     <string name="open_in_app">Отваряне в BG live TV</string>
     <string name="media_live">На живо, канал %1$d</string>
+
+    <string name="menu_guide">Програма</string>
+    <string name="guide_now">Сега</string>
+    <string name="guide_today">Днес</string>
+    <string name="guide_tomorrow">Утре</string>
+    <string name="guide_none">Няма програма за този час</string>
+    <string name="guide_channel_empty">В момента няма програма за този канал.</string>
+    <string name="guide_loading">Програмата се зарежда…</string>
+    <string name="guide_failed">Програмата не се зареди.\nПроверете интернет връзката на телевизора и натиснете OK за нов опит.</string>
+    <string name="guide_hint">"▲ ▼ канал  ·  ◀\uFE0E ▶\uFE0E час  ·  OK показва предаванията на канала  ·  BACK затваря"</string>
+    <string name="guide_hint_no_guide">"▲ ▼ канал  ·  ◀\uFE0E ▶\uFE0E час  ·  OK превключва на канала  ·  BACK затваря"</string>
+    <string name="guide_hint_day">"▲ ▼ предаване  ·  BACK връща към каналите"</string>
+    <string name="guide_hint_loading">BACK затваря</string>
+    <string name="guide_hint_failed">"OK нов опит  ·  BACK затваря"</string>
+    <string name="guide_ok_watch">OK превключва на %1$s</string>
+    <string name="guide_ok_remind">OK задава напомняне</string>
+    <string name="guide_ok_forget">Ще ви напомним, ако BG live TV е отворено. OK премахва напомнянето.</string>
+    <string name="guide_reminder_set">Има напомняне</string>
+
+    <string name="reminder_now">Започва сега по %1$s</string>
+    <string name="reminder_since">По %1$s от %2$s</string>
+    <string name="reminder_keys">"OK превключва  ·  BACK затваря"</string>
+    <string name="reminder_here">Започва сега: %1$s</string>
 </resources>

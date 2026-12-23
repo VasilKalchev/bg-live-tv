@@ -26,8 +26,6 @@ object TvChannelSync {
     private const val PREFS = "tv_sync"
     private const val PREF_GUIDE_AT = "guide_synced_at"
     private const val PREF_GUIDE_CHANNELS = "guide_channels"
-    /** Refresh the guide when it is older than this. The sources cover 3 to 6 days ahead. */
-    private const val GUIDE_MAX_AGE_MS = 12 * 60 * 60 * 1000L
     private const val SHORT_DESCRIPTION_MAX = 256
     /** TCL's own value for internet channels; see [writeChannels]. */
     private const val TCL_IP_SERVICE_TYPE = "EN_TCL_IP"
@@ -58,6 +56,8 @@ object TvChannelSync {
         val app = context.applicationContext
         background.execute {
             runCatching { sync(app, updateChannels) }.onFailure { Log.w(TAG, "sync failed", it) }
+            // Without a TV database the sync stops before the guide, but the app's own guide needs it too.
+            GuideStore.refresh(app)
             onDone?.invoke()
             runCatching { updateVideoFormats(app) }.onFailure { Log.w(TAG, "video formats failed", it) }
         }
@@ -84,14 +84,14 @@ object TvChannelSync {
 
     /**
      * Blocking: run off the main thread. Writes the channel rows if [updateChannels] (or if there are
-     * none yet), any missing logos, and the guide if it is older than [GUIDE_MAX_AGE_MS] or [forceGuide].
+     * none yet), any missing logos, and the guide if [GuideStore] has a newer one.
      * Returns false if the guide was due but no source could be downloaded.
      */
     @Synchronized
-    fun sync(context: Context, updateChannels: Boolean, forceGuide: Boolean = false): Boolean {
+    fun sync(context: Context, updateChannels: Boolean): Boolean {
         var ids = channelIds(context)
         if (updateChannels || ids.size != tvChannels(context).size) ids = writeChannels(context, ids)
-        var newGuide = forceGuide
+        var newGuide = false
         if (isTcl && partlyHidden(context)) {
             // TCL's channel app runs a source's setup (which makes its channels visible) only when
             // none of them are visible. Recreate all rows so OK on the source runs the setup again.
@@ -102,31 +102,19 @@ object TvChannelSync {
         }
         writeLogos(context, ids)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val age = System.currentTimeMillis() - prefs.getLong(PREF_GUIDE_AT, 0)
+        val fresh = GuideStore.refresh(context)
+        val guide = GuideStore.get(context)
         // A channel list change (an app update that adds channels) needs a guide for the new ones now.
         val channelSet = ids.keys.sorted().joinToString("|")
         val sameChannels = prefs.getString(PREF_GUIDE_CHANNELS, null) == channelSet
-        if (!newGuide && sameChannels && age in 0 until GUIDE_MAX_AGE_MS) return true
-        if (!writeGuide(context, ids)) return false
+        if (!newGuide && sameChannels && prefs.getLong(PREF_GUIDE_AT, 0) == guide.fetchedAtMs) return fresh
+        writeGuide(context, ids, guide)
         prefs.edit()
-            .putLong(PREF_GUIDE_AT, System.currentTimeMillis())
+            .putLong(PREF_GUIDE_AT, guide.fetchedAtMs)
             .putString(PREF_GUIDE_CHANNELS, channelSet)
             .apply()
-        return true
+        return fresh
     }
-
-    /** Title and end time of the programme on air now for [channelName], from the TV database. Blocking. */
-    fun nowPlaying(context: Context, channelName: String): Pair<String, Long>? = runCatching {
-        val id = channelIds(context)[channelName] ?: return null
-        val now = System.currentTimeMillis()
-        context.contentResolver.query(
-            TvContract.buildProgramsUriForChannel(id, now, now),
-            arrayOf(TvContract.Programs.COLUMN_TITLE, TvContract.Programs.COLUMN_END_TIME_UTC_MILLIS),
-            null, null, null,
-        )?.use { c ->
-            if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { it to c.getLong(1) } else null
-        }
-    }.getOrNull()
 
     /** Our existing rows: channel name (kept in INTERNAL_PROVIDER_DATA) to row id. */
     private fun channelIds(context: Context): Map<String, Long> {
@@ -272,22 +260,15 @@ object TvChannelSync {
         return if (right < 0) Rect(0, 0, w, h) else Rect(left, top, right + 1, bottom + 1)
     }
 
-    private fun writeGuide(context: Context, ids: Map<String, Long>): Boolean {
-        val guide = EpgSources.fetchGuide(ids.keys)
-        if (guide.isEmpty()) {
-            Log.w(TAG, "no guide data from any source; keeping the old guide")
-            return false
-        }
+    private fun writeGuide(context: Context, ids: Map<String, Long>, guide: Guide) {
         val resolver = context.contentResolver
         val now = System.currentTimeMillis()
         for ((name, id) in ids) {
-            // A channel no source has this time keeps its previous guide.
-            val programmes = guide[name]?.filter { it.endMs > now - 60 * 60 * 1000L } ?: continue
+            val programmes = guide.programmes[name]?.filter { it.endMs > now - 60 * 60 * 1000L } ?: continue
             resolver.delete(TvContract.buildProgramsUriForChannel(id), null, null)
             resolver.bulkInsert(TvContract.Programs.CONTENT_URI, programmes.map { values(id, it) }.toTypedArray())
         }
-        Log.i(TAG, "wrote guide for ${guide.keys.intersect(ids.keys).size}/${ids.size} channels")
-        return true
+        Log.i(TAG, "wrote guide for ${guide.programmes.keys.intersect(ids.keys).size}/${ids.size} channels")
     }
 
     private fun values(channelId: Long, p: Programme) = ContentValues().apply {
