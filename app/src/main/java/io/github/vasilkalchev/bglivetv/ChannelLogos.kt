@@ -35,6 +35,12 @@ object ChannelLogos {
         }
     }
 
+    /** The logo of [channelName], or null if there is none. Blocking; throws if it can't be downloaded. */
+    fun get(context: Context, channelName: String): Bitmap? {
+        val url = EpgSources.meta[channelName]?.logoUrl ?: return null
+        return memory[url] ?: read(url, File(context.applicationContext.cacheDir, "logos")).also { memory[url] = it }
+    }
+
     /** Loads the logos ahead, so they are there when a channel is opened. */
     fun preload(context: Context, channelNames: List<String>) = channelNames.forEach { load(context, it) {} }
 

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -59,6 +60,7 @@ object TvChannelSync {
             // Without a TV database the sync stops before the guide, but the app's own guide needs it too.
             GuideStore.refresh(app)
             onDone?.invoke()
+            HomeRow.update(app)
             runCatching { updateVideoFormats(app) }.onFailure { Log.w(TAG, "video formats failed", it) }
         }
     }
@@ -201,7 +203,9 @@ object TvChannelSync {
             try {
                 val bytes = EpgSources.open(url).use { it.readBytes() }
                 if (isTcl) {
-                    val png = fitLogo(bytes) ?: continue
+                    val logo = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                    val png = fitLogo(logo)
+                    logo.recycle()
                     val dataUri = "data:image/png;base64," + Base64.encodeToString(png, Base64.NO_WRAP)
                     val values = ContentValues().apply { put(TCL_LOGO_COLUMN, dataUri.toByteArray()) }
                     if (context.contentResolver.update(TvContract.buildChannelUri(id), values, null, null) != 1) continue
@@ -218,21 +222,21 @@ object TvChannelSync {
 
     /**
      * TCL's channel list stretches logos to fill a 16:9 box (fitXY). Trims the transparent margin
-     * and centres the logo on a transparent 16:9 canvas, so it keeps its proportions there.
+     * and centres the logo on a 16:9 canvas, so it keeps its proportions there. Returns a PNG.
      */
-    private fun fitLogo(bytes: ByteArray): ByteArray? {
-        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    fun fitLogo(src: Bitmap, background: Int = Color.TRANSPARENT, margin: Int = 16): ByteArray {
         val content = opaqueBounds(src)
         val canvasW = 384
         val canvasH = 216
-        val margin = 16
         val scale = minOf((canvasW - 2 * margin).toFloat() / content.width(), (canvasH - 2 * margin).toFloat() / content.height())
         val w = content.width() * scale
         val h = content.height() * scale
         val out = Bitmap.createBitmap(canvasW, canvasH, Bitmap.Config.ARGB_8888)
         val dst = RectF((canvasW - w) / 2, (canvasH - h) / 2, (canvasW + w) / 2, (canvasH + h) / 2)
-        Canvas(out).drawBitmap(src, content, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-        src.recycle()
+        Canvas(out).apply {
+            drawColor(background)
+            drawBitmap(src, content, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        }
         return ByteArrayOutputStream().use { stream ->
             out.compress(Bitmap.CompressFormat.PNG, 100, stream)
             out.recycle()

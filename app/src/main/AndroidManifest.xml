@@ -66,5 +66,16 @@
             android:name=".GuideSyncJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".HomeRowJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Channel logos for the home screen's cards. Nothing private, and read only. -->
+        <provider
+            android:name=".CardPictures"
+            android:authorities="${applicationId}.cards"
+            android:exported="true" />
     </application>
 </manifest>

@@ -110,4 +110,6 @@
     <string name="hint_order">"OK picks a channel up  ·  BACK returns"</string>
     <string name="hint_order_moving">"▲ ▼ move it  ·  OK puts it down"</string>
     <string name="order_detail">The TV\'s channel list uses the same order.</string>
+    <!-- The row on the home screen of the TV. -->
+    <string name="home_row">On now</string>
 </resources>

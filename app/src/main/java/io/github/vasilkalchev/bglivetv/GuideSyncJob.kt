@@ -18,6 +18,7 @@ class GuideSyncJob : JobService() {
             // The sync fails on devices without a TV database; the app's own guide still needs the data.
             runCatching { TvChannelSync.sync(applicationContext, updateChannels = false) }
             val ok = GuideStore.refresh(applicationContext)
+            HomeRow.update(applicationContext)
             jobFinished(params, !ok)
         }.start()
         return true

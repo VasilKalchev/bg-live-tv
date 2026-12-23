@@ -1491,8 +1491,8 @@ class MainActivity : Activity() {
         private const val MAX_SPEED = 2f
         private const val CHANNEL_BAR_MS = 4_000L
         private const val SEEK_BAR_MS = 4_000L
-        private const val CONTROLS_GRACE_MS = 1_500L
-        private const val CONTROLS_MS = 20_000L // time to read the cards: once it closes, DOWN changes the channel
+        private const val CONTROLS_GRACE_MS = 500L
+        private const val CONTROLS_MS = 8_000L // time to read the cards: once it closes, DOWN changes the channel
         private const val OLDEST_MARGIN_MS = 15_000L
     }
 }

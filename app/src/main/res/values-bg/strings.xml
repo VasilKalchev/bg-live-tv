@@ -99,4 +99,5 @@
     <string name="hint_order">"OK хваща канал  ·  BACK връща"</string>
     <string name="hint_order_moving">"▲ ▼ местят канала  ·  OK го пуска на място"</string>
     <string name="order_detail">Списъкът с канали на телевизора е в същия ред.</string>
+    <string name="home_row">Сега по телевизията</string>
 </resources>
