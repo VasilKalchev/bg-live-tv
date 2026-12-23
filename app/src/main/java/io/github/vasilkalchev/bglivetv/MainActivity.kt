@@ -68,13 +68,9 @@ class MainActivity : Activity() {
     private lateinit var badge: TextView
     private lateinit var errorText: TextView
     private lateinit var statsView: TextView
-    private lateinit var menu: LinearLayout
-    private lateinit var menuPanel: View
-    private lateinit var transport: View
-    private lateinit var transportStatus: TextView
-    private lateinit var transportProgress: ProgressBar
-    private lateinit var transportStart: TextView
-    private lateinit var transportHint: TextView
+    private lateinit var bar: PlayerBar
+    private lateinit var panel: SidePanel
+    private lateinit var snapshots: Snapshots
     private lateinit var help: View
     private lateinit var helpRemote: RemoteView
     private lateinit var guide: GuideView
@@ -112,25 +108,29 @@ class MainActivity : Activity() {
     private var prefetchedFor = 0 // the [request] whose neighbours were prefetched
 
     private var pendingSeekMs = C.TIME_UNSET
-    private var okLongPress = false
-    private val settingRows = ArrayList<SettingRow>()
-    private lateinit var channelHeader: TextView // above the options of the channel that is playing
-    private lateinit var subtitlesRow: SettingRow
-    private lateinit var languageRow: SettingRow
+    private var okOpenedControls = false // until that press ends
+    /** The button of the controls that opened the panel or the guide, to go back to. */
+    private var openedFrom: Int? = null
+    private var orderChanged = false
+    private var controlsTimedOutAt = 0L
+    private var swallowBackUp = false // leaving the app happens on release
     private var languageChanged = false
 
-    private var transportFromKey = false // the viewer brought up the bottom bar, so DOWN opens the menu
     private var helpOpen = false
-    private val helpDone = HashSet<HelpStep>()
     private var tvChannelsNotice: String? = null // waits until the help closes
-    private val finishHelp = Runnable { closeHelp() }
-    private val helpTimeout = Runnable { closeHelp(seen = helpDone.isNotEmpty() || helpRemote.anyUsed) }
+    private val helpTimeout = Runnable { closeHelp(seen = helpRemote.anyUsed) }
 
     private val hideBadge = Runnable { badge.visibility = View.GONE }
     private val hideReminder = Runnable { closeReminder() }
     private val refreshToken = Runnable { reloadFresh() }
     private val retry = Runnable { reloadFresh() }
-    private val hideTransport = Runnable { if (player?.playWhenReady != false) transport.visibility = View.GONE }
+    /** While paused the bar stays, to say so. */
+    private val hideBar = Runnable {
+        if (player?.playWhenReady != false) {
+            if (bar.controlsOpen) controlsTimedOutAt = SystemClock.elapsedRealtime()
+            closeBar()
+        } else if (!bar.controlsOpen) bar.open(PlayerBar.Mode.SEEK, barState())
+    }
     private val applySeek = Runnable {
         val p = player
         if (p != null && pendingSeekMs != C.TIME_UNSET) p.seekTo(pendingSeekMs)
@@ -148,8 +148,10 @@ class MainActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             checkSpeedAtLiveEdge()
-            if (transport.visibility == View.VISIBLE) renderTransport()
+            if (bar.isOpen) bar.show(barState())
+            panel.tick()
             guide.tick()
+            keepScreenOn()
             checkReminders()
             main.postDelayed(this, 500)
         }
@@ -177,29 +179,28 @@ class MainActivity : Activity() {
         badge = findViewById(R.id.channel_badge)
         errorText = findViewById(R.id.error_text)
         statsView = findViewById(R.id.stats)
-        menu = findViewById(R.id.menu)
-        menuPanel = findViewById(R.id.menu_panel)
-        transport = findViewById(R.id.transport)
-        transportStatus = findViewById(R.id.transport_status)
-        transportProgress = findViewById(R.id.transport_progress)
-        transportStart = findViewById(R.id.transport_start)
-        transportHint = findViewById(R.id.transport_hint)
+        bar = findViewById(R.id.player_bar)
+        bar.actions = barActions
+        bar.onChange = ::placeLoading
+        panel = findViewById(R.id.side_panel)
+        snapshots = Snapshots(this, findViewById(R.id.snapshot), findViewById(R.id.snapshot_ad_ui))
+        snapshots.onPicture = {
+            bar.pictureChanged(it)
+            panel.pictureChanged(it)
+        }
         help = findViewById(R.id.help)
         helpRemote = findViewById(R.id.help_remote)
         reminderCard = findViewById(R.id.reminder)
         guide = findViewById(R.id.guide)
-        guide.onTune = { guide.close(); tune(it) }
+        guide.onTune = {
+            openedFrom = null
+            guide.close()
+            tune(it)
+        }
         guide.onClose = {
             showBehindGuide(true)
-            if (player?.playWhenReady == false) showTransport() // still paused
+            backToControls()
         }
-        // LEFT and RIGHT change a setting while one is selected, so the shortcuts fade then.
-        val shortcuts = findViewById<View>(R.id.menu_shortcuts)
-        menu.viewTreeObserver.addOnGlobalFocusChangeListener { _, focused ->
-            shortcuts.alpha = if (focused?.tag is SettingRow) 0.35f else 1f
-        }
-        findViewById<View>(R.id.menu_guide).setOnClickListener { openGuide() }
-        findViewById<View>(R.id.menu_grid).setOnClickListener { openGrid() }
         val prefs = getPreferences(MODE_PRIVATE)
         // Remembered by name so reordering the list keeps the same channel.
         current = channels.indexOfFirst { it.name == prefs.getString(PREF_CHANNEL_NAME, null) }.takeIf { it >= 0 }
@@ -213,14 +214,10 @@ class MainActivity : Activity() {
         skipAds = prefs.getBoolean(PREF_SKIP_ADS, true)
         // Leftovers from a previous run that was killed before it could clean up.
         timeshiftRoot().deleteRecursively()
-        buildMenu()
         // A recreated activity still has the intent it was opened with, but the viewer may have moved on.
         if (savedInstanceState == null) openHelpOnFirstRun(tuned = tuneFrom(intent))
         if (savedInstanceState?.getBoolean(STATE_LANGUAGE_CHANGED) == true) {
-            menu.post {
-                showMenu()
-                languageRow.view.requestFocus()
-            }
+            panel.post { openSettings(focusLanguage = true) }
         }
     }
 
@@ -229,7 +226,7 @@ class MainActivity : Activity() {
         outState.putBoolean(STATE_LANGUAGE_CHANGED, languageChanged)
     }
 
-    /** Recreates the screen, which then opens the menu at the same place. */
+    /** Recreates the screen, which then opens the settings at the same place. */
     private fun changeLanguage(delta: Int) {
         val all = AppLanguage.values()
         val next = all[(AppLanguage.current(this).ordinal + delta + all.size) % all.size]
@@ -242,7 +239,9 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (!tuneFrom(intent)) return
+        openedFrom = null
         guide.close()
+        closePanel()
         if (player != null) loadChannel(current, showBadge = true)
     }
 
@@ -280,22 +279,29 @@ class MainActivity : Activity() {
         player = null
         stats = null
         pendingSeekMs = C.TIME_UNSET
-        transport.visibility = View.GONE
+        bar.close()
+        snapshots.stop()
         closeReminder()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        snapshots.release()
         io.shutdownNow()
     }
 
-    /** Switches to a channel picked in the menu, the guide or a reminder. */
+    /** Switches to a channel picked in a list, the guide or a reminder. */
     private fun tune(index: Int) {
-        if (index != current) loadChannel(index, showBadge = true) else showBadge()
+        openedFrom = null
+        closePanel()
+        if (index != current) loadChannel(index, showBadge = true) else showChannelBar()
     }
 
-    private fun openGuide() {
-        hideMenu()
+    private fun openGuide(from: Int? = null) {
+        closePanel()
+        bar.close()
+        snapshots.stop()
+        openedFrom = from
         closeHelp()
         showBehindGuide(false)
         guide.open(channels, current)
@@ -310,7 +316,7 @@ class MainActivity : Activity() {
 
     /** Shows the message for a programme with a reminder once it starts, or later if the app was closed. */
     private fun checkReminders() {
-        if (reminder != null || helpOpen || menuPanel.visibility == View.VISIBLE) return // one thing at a time
+        if (reminder != null || helpOpen || panel.isOpen || bar.controlsOpen) return // one thing at a time
         val now = System.currentTimeMillis()
         val due = Reminders.takeDue(this, now) ?: return
         val index = channels.indexOfFirst { it.name == due.channel }
@@ -348,32 +354,172 @@ class MainActivity : Activity() {
             reminderOkDown = SystemClock.elapsedRealtime() - reminderShownAt > REMINDER_GRACE_MS
         } else if (!down && reminderOkDown) {
             closeReminder()
+            openedFrom = null
             guide.close()
             channels.indexOfFirst { it.name == due.channel }.takeIf { it >= 0 }?.let(::tune)
         }
         return true
     }
 
-    private fun openGrid() {
-        hideMenu()
-        @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, GridActivity::class.java).putExtra(GridActivity.EXTRA_CHANNEL, current), REQ_GRID)
+    // ---- The bar under the video ----
+
+    private val barActions = object : PlayerBar.Actions {
+        override fun togglePause() = this@MainActivity.togglePause()
+        override fun goLive() = this@MainActivity.goLive()
+        override fun seek(event: KeyEvent, direction: Int) = seekBy(direction * seekStep(event))
+        override fun openChannels() = this@MainActivity.openChannels(from = R.id.button_channels)
+        override fun openGuide() = this@MainActivity.openGuide(from = R.id.button_guide)
+        override fun toggleSubtitles() = this@MainActivity.toggleSubtitles()
+        override fun openSettings() = this@MainActivity.openSettings(from = R.id.button_settings)
+        override fun tune(channel: Channel) = this@MainActivity.tune(channels.indexOf(channel))
+        override fun cardsInView(channels: List<Channel>) = snapshots.start(channels)
     }
 
-    private fun openChannelOrder() {
-        hideMenu()
-        @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, ChannelOrderActivity::class.java), REQ_ORDER)
+    private fun barState(): PlayerBar.State {
+        val channel = channels[current]
+        val p = player
+        val pos = livePosition()
+        val seeking = pendingSeekMs != C.TIME_UNSET
+        val paused = p?.playWhenReady == false
+        val now = System.currentTimeMillis()
+        val behindMs = if (pos == null) 0 else (pos.liveMs - if (seeking) pendingSeekMs else pos.positionMs).coerceAtLeast(0)
+        val behind = behindMs >= BarTimeline.LIVE_MS
+        val guide = GuideStore.loaded ?: Guide.EMPTY
+        val on = guide.at(channel.name, now - behindMs)
+        val status = listOfNotNull(
+            "${current + 1}  ${channel.name}",
+            getString(R.string.status_paused).takeIf { paused && !seeking },
+            getString(R.string.status_speed, speed).takeIf { speed != 1f },
+            getString(R.string.status_ad).takeIf { adPlaying },
+            getString(R.string.badge_subtitles).takeIf { subtitlesActive() },
+        )
+        return PlayerBar.State(
+            channel = channel.name,
+            status = status.joinToString("  ·  "),
+            title = on?.title ?: getString(R.string.loading).takeIf { pos == null && GuideStore.loaded == null } ?: channel.name,
+            next = guide.next(channel.name, now),
+            timeline = when {
+                pos != null -> BarTimeline.of(now, on, behindMs, pos.liveMs, scrubbing = seeking || paused)
+                on != null -> BarTimeline.of(now, on, 0, 0, scrubbing = false)
+                else -> null
+            },
+            behind = if (behind) "−" + clock(behindMs) else null,
+            paused = paused,
+            hint = getString(if (paused) R.string.hint_paused else R.string.hint_playing),
+            subtitles = if (channel.subtitledPlayerId == null) null else subtitlesEnabled,
+        )
     }
 
-    /** After the order changed: keep watching the same channel and renumber the menu. */
-    private fun reloadChannelOrder() {
+    /** OK while watching. Also closes the help, which says that this is how to get here. */
+    private fun openControls(focus: Int? = null) {
+        closeHelp()
+        // From the next channel on, so the nearest ones come first.
+        val others = channels.indices.drop(1).map { channels[(current + it) % channels.size] }
+        bar.setChannels(others, { channels.indexOf(it) + 1 }, GuideStore.loaded ?: Guide.EMPTY, snapshots::picture)
+        bar.open(PlayerBar.Mode.CONTROLS, barState(), focus)
+        keepControls()
+    }
+
+    /** The controls stay for as long as they are used, and while paused. */
+    private fun keepControls() {
+        main.removeCallbacks(hideBar)
+        if (player?.playWhenReady != false) main.postDelayed(hideBar, CONTROLS_MS)
+    }
+
+    private fun closeBar() {
+        main.removeCallbacks(hideBar)
+        if (bar.controlsOpen) snapshots.stop()
+        bar.close()
+    }
+
+    /** The small bar, unless the controls are open: they show the same. */
+    private fun showSeekBar() {
+        if (panel.isOpen || guide.isOpen) return
+        if (bar.controlsOpen) {
+            bar.show(barState())
+            return keepControls()
+        }
+        bar.open(PlayerBar.Mode.SEEK, barState())
+        main.removeCallbacks(hideBar)
+        main.postDelayed(hideBar, SEEK_BAR_MS)
+    }
+
+    private fun showChannelBar() {
+        if (panel.isOpen || guide.isOpen) return
+        if (bar.controlsOpen) snapshots.stop()
+        bar.open(PlayerBar.Mode.CHANNEL, barState())
+        main.removeCallbacks(hideBar)
+        main.postDelayed(hideBar, CHANNEL_BAR_MS)
+    }
+
+    /** A paused picture may stay for as long as the recording lasts, then the TV can start its screen saver. */
+    private fun keepScreenOn() {
+        val keep = player?.playWhenReady != false || recorder != null
+        if (playerView.keepScreenOn != keep) playerView.keepScreenOn = keep
+    }
+
+    // ---- The panel: channels, settings, order ----
+
+    private fun openPanel(from: Int?) {
+        openedFrom = from
+        closeHelp()
+        closeBar()
+        badge.visibility = View.GONE
+    }
+
+    private fun openChannels(from: Int? = null) {
+        openPanel(from)
+        panel.openChannels(
+            channels, current, { GuideStore.loaded ?: Guide.EMPTY }, snapshots::picture,
+            onFocus = { focused ->
+                // The focused one first, then its neighbours, but not the one that is playing.
+                val at = channels.indexOf(focused)
+                snapshots.start(channels.sortedBy { abs(channels.indexOf(it) - at) }.filter { it != channels[current] })
+            },
+            onTune = ::tune,
+        )
+    }
+
+    private fun closePanel() {
+        if (!panel.isOpen) return
+        val order = panel.page == SidePanel.Page.ORDER
+        panel.close()
+        snapshots.stop()
+        if (order) publishOrder()
+    }
+
+    /** BACK in the panel: one step at a time, the way in. */
+    private fun panelBack() {
+        if (panel.page == SidePanel.Page.ORDER) {
+            publishOrder()
+            return showSettings(orderSetting)
+        }
+        closePanel()
+        backToControls()
+    }
+
+    private fun backToControls() {
+        val from = openedFrom
+        openedFrom = null
+        if (from != null) openControls(from) else if (player?.playWhenReady == false) showSeekBar() // still paused
+    }
+
+    /** Keeps watching the same channel, with its new number. */
+    private fun onNewOrder(order: List<Channel>) {
+        if (order == channels) return
         val name = channels[current].name
-        channels = ChannelOrder.channels(this)
+        channels = order
         current = channels.indexOfFirst { it.name == name }.coerceAtLeast(0)
-        menu.removeAllViews()
-        settingRows.clear()
-        buildMenu()
+        orderChanged = true
+    }
+
+    /** The TV's channel app and the media session number the channels too. */
+    private fun publishOrder() {
+        if (!orderChanged) return
+        orderChanged = false
+        TvChannelSync.syncInBackground(this, updateChannels = true)
+        mediaSession?.setQueue(sessionQueue())
+        updateMediaSession()
     }
 
     /**
@@ -399,22 +545,6 @@ class MainActivity : Activity() {
         if (helpOpen) return // one thing at a time
         tvChannelsNotice?.let { showMessage(it, 12_000) }
         tvChannelsNotice = null
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION")
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_ORDER) {
-            if (resultCode == RESULT_OK) reloadChannelOrder()
-            return
-        }
-        if (requestCode != REQ_GRID || resultCode != RESULT_OK || data == null) return
-        val index = data.getIntExtra(GridActivity.EXTRA_CHANNEL, current).coerceIn(channels.indices)
-        // This can arrive before or after onStart: before it, onStart loads [current].
-        if (player == null) current = index
-        else if (index != current) loadChannel(index, showBadge = true)
-        else showBadge()
     }
 
     private fun createPlayer(): ExoPlayer {
@@ -454,7 +584,7 @@ class MainActivity : Activity() {
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {
                         updateMediaSession()
-                        loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+                        showLoading(state == Player.STATE_BUFFERING)
                         if (state == Player.STATE_READY) {
                             retries = 0
                             showError(null)
@@ -476,7 +606,8 @@ class MainActivity : Activity() {
 
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                         updateMediaSession()
-                        showTransport()
+                        // A new channel starts to play by itself: its name matters more then.
+                        if (!playWhenReady || bar.isOpen && bar.mode != PlayerBar.Mode.CHANNEL) showSeekBar()
                     }
 
                     override fun onPlayerError(error: PlaybackException) = handlePlayerError(this@apply, error)
@@ -535,8 +666,7 @@ class MainActivity : Activity() {
         main.removeCallbacks(applySeek)
         pendingSeekMs = C.TIME_UNSET
         if (showBadge) {
-            showBadge()
-            transportFromKey = false // DOWN changes the channel again
+            showChannelBar()
             showError(null) // it was about the previous channel
         }
         nowTitle = null
@@ -545,7 +675,7 @@ class MainActivity : Activity() {
         player?.stop() // its recording is about to be deleted
         stopRecorder()
         stats?.reset()
-        loading.visibility = View.VISIBLE
+        showLoading(true)
         val id = ++request
         val channel = channels[index]
         if (showBadge) showLogo(channel) // not when the same channel reloads
@@ -676,10 +806,15 @@ class MainActivity : Activity() {
     private fun showError(error: Throwable?) {
         lastError = error?.let { (it as? PlaybackException)?.errorCodeName ?: "${it.javaClass.simpleName}: ${it.message}" }
         errorText.visibility = if (error == null) View.GONE else View.VISIBLE
+        if (error != null) showLoading(false) // the message says that it keeps trying
         if (error == null) return
         Log.w(TAG, "${channels[current].name} failed", error)
         errorText.text = if (isOffline()) getString(R.string.error_offline)
         else getString(R.string.error_channel, channels[current].name)
+    }
+
+    private fun showLoading(show: Boolean) {
+        loading.visibility = if (show && errorText.visibility != View.VISIBLE) View.VISIBLE else View.GONE
     }
 
     private fun isOffline() = getSystemService(ConnectivityManager::class.java)?.activeNetwork == null
@@ -723,20 +858,22 @@ class MainActivity : Activity() {
                     if (id in channels.indices) loadChannel(id.toInt(), showBadge = true)
                 }
             })
-            setQueue(channels.mapIndexed { i, c ->
-                QueueItem(
-                    MediaDescription.Builder()
-                        .setMediaId(c.name)
-                        .setTitle(c.name)
-                        .setIconUri(EpgSources.meta[c.name]?.logoUrl?.let(Uri::parse))
-                        .build(),
-                    i.toLong(),
-                )
-            })
+            setQueue(sessionQueue())
             setQueueTitle(getString(R.string.channels))
             isActive = true
         }
         updateMediaSession()
+    }
+
+    private fun sessionQueue() = channels.mapIndexed { i, c ->
+        QueueItem(
+            MediaDescription.Builder()
+                .setMediaId(c.name)
+                .setTitle(c.name)
+                .setIconUri(EpgSources.meta[c.name]?.logoUrl?.let(Uri::parse))
+                .build(),
+            i.toLong(),
+        )
     }
 
     /** Looks up the programme on air now (off the main thread), shows it, and refreshes at its end. */
@@ -802,7 +939,6 @@ class MainActivity : Activity() {
 
     private fun togglePause() {
         val p = player ?: return
-        transportFromKey = true
         p.playWhenReady = !p.playWhenReady
     }
 
@@ -812,8 +948,7 @@ class MainActivity : Activity() {
         pendingSeekMs = (base + deltaMs).coerceIn(0, pos.liveMs)
         main.removeCallbacks(applySeek)
         main.postDelayed(applySeek, 700)
-        transportFromKey = true
-        showTransport()
+        showSeekBar()
     }
 
     private fun goLive() {
@@ -822,16 +957,15 @@ class MainActivity : Activity() {
         pendingSeekMs = C.TIME_UNSET
         p.seekToDefaultPosition()
         p.play()
-        transportFromKey = true
-        showTransport()
+        showSeekBar()
     }
 
     private fun setSpeed(value: Float) {
         speed = (value * 20).roundToInt() / 20f // 0.05 steps
         speed = speed.coerceIn(MIN_SPEED, MAX_SPEED)
         player?.playbackParameters = PlaybackParameters(speed)
-        settingRows.forEach { it.refresh() }
-        if (transport.visibility == View.VISIBLE) renderTransport()
+        panel.refresh()
+        if (bar.isOpen) bar.show(barState())
     }
 
     /** Faster than live can't continue once it catches up with the live point. */
@@ -844,176 +978,94 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showTransport() {
-        if (menuPanel.visibility == View.VISIBLE) return // it would run under the menu
-        transport.visibility = View.VISIBLE
-        renderTransport()
-        main.removeCallbacks(hideTransport)
-        main.postDelayed(hideTransport, 4_000)
-    }
+    // ---- Settings ----
 
-    private fun renderTransport() {
-        val p = player ?: return
-        val pos = livePosition()
-        val seeking = pendingSeekMs != C.TIME_UNSET
-        val icon = when {
-            seeking && pendingSeekMs < (pos?.positionMs ?: 0) -> R.drawable.ic_rewind
-            seeking -> R.drawable.ic_forward
-            !p.playWhenReady -> R.drawable.ic_pause
-            else -> R.drawable.ic_play
-        }
-        transportStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
-        val sb = StringBuilder()
-        if (pos == null) {
-            sb.append(getString(R.string.loading))
-        } else {
-            val shownPos = if (seeking) pendingSeekMs else pos.positionMs
-            val behind = (pos.liveMs - shownPos).coerceAtLeast(0)
-            sb.append(if (behind < 3_000) getString(R.string.live) else getString(R.string.behind_live, clock(behind)))
-            val range = pos.liveMs.coerceAtLeast(1)
-            // Full at the live point, also when nothing is saved yet.
-            transportProgress.progress = if (behind < 3_000) 1000 else (shownPos * 1000 / range).toInt().coerceIn(0, 1000)
-            transportProgress.secondaryProgress = (pos.bufferedMs * 1000 / range).toInt().coerceIn(0, 1000)
-            transportStart.text = if (pos.liveMs < 1_000) "" else "−" + clock(pos.liveMs)
-        }
-        fun status(text: String) = sb.append("  ·  ").append(text)
-        if (!p.playWhenReady && !seeking) status(getString(R.string.status_paused))
-        if (speed != 1f) status(getString(R.string.status_speed, speed))
-        // bTV has its own buffer, so the setting makes no difference there.
-        if (!timeshiftEnabled && channels[current].dai == null) status(getString(R.string.status_timeshift_off))
-        if (subtitlesActive()) status(getString(R.string.status_subtitles))
-        if (adPlaying) status(getString(R.string.status_ad))
-        transportStatus.text = sb
-        transportHint.setText(
-            if (p.playWhenReady) {
-                if (transportFromKey) R.string.transport_hint_menu else R.string.transport_hint_hold
-            } else {
-                if (transportFromKey) R.string.transport_hint_menu_paused else R.string.transport_hint_hold_paused
-            }
+    private val languageSetting by lazy {
+        Setting(
+            getString(R.string.setting_language), { AppLanguage.current(this).label },
+            adjust = ::changeLanguage, press = { changeLanguage(1) },
         )
-        if (!p.playWhenReady) main.removeCallbacks(hideTransport)
+    }
+    private val orderSetting by lazy {
+        Setting(getString(R.string.arrange_channels), press = { panel.openOrder(::onNewOrder) })
     }
 
-    // ---- Menu: channels and settings ----
-
-    private inner class SettingRow(
-        label: String,
-        private val value: () -> String,
-        val adjust: (Int) -> Unit,
-        val press: () -> Unit,
-    ) {
-        private val valueView = TextView(this@MainActivity).apply {
-            setTextColor(getColor(R.color.text))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        }
-        val view = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundResource(R.drawable.channel_item_bg)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            tag = this@SettingRow
-            addView(TextView(this@MainActivity).apply {
-                text = label
-                setTextColor(getColor(R.color.text))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(arrow("‹  "))
-            addView(valueView)
-            addView(arrow("  ›"))
-            setOnClickListener { press(); refresh() }
-        }
-
-        private fun arrow(text: String) = TextView(this@MainActivity).apply {
-            this.text = text
-            setTextColor(getColor(R.color.text))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-
-        fun refresh() {
-            valueView.text = value()
-        }
+    private fun openSettings(from: Int? = null, focusLanguage: Boolean = false) {
+        openPanel(from)
+        showSettings(if (focusLanguage) languageSetting else null)
     }
 
-    private fun buildMenu() {
-        menu.addView(header(getString(R.string.channels)))
-        val pad = dp(12)
-        channels.forEachIndexed { i, ch ->
-            menu.addView(menuRow("${ChannelOrder.paddedNumber(i)}   ${ch.name}") {
-                hideMenu()
-                tune(i)
-            })
-        }
-        menu.addView(menuRow(getString(R.string.arrange_channels), icon = R.drawable.ic_reorder) { openChannelOrder() })
-        // Options of the channel that is playing, hidden for channels without any.
-        channelHeader = header("")
-        subtitlesRow = SettingRow(getString(R.string.setting_subtitles), { onOff(subtitlesEnabled) },
-            adjust = { toggleSubtitles() }, press = { toggleSubtitles() })
-        menu.addView(channelHeader)
-        menu.addView(subtitlesRow.view)
-        menu.addView(header(getString(R.string.settings)))
-        settingRows += SettingRow(getString(R.string.setting_timeshift), { onOff(timeshiftEnabled) },
-            adjust = { toggleTimeshift() }, press = { toggleTimeshift() })
-        settingRows += SettingRow(getString(R.string.setting_buffer), ::bufferLabel,
-            adjust = { changeBuffer(it) }, press = { changeBuffer(1) })
-        settingRows += SettingRow(getString(R.string.setting_skip_ads), { onOff(skipAds) },
-            adjust = { toggleSkipAds() }, press = { toggleSkipAds() })
-        settingRows += SettingRow(getString(R.string.setting_speed), { getString(R.string.status_speed, speed) },
-            adjust = { setSpeed(speed + it * 0.05f) }, press = { setSpeed(1f) })
-        settingRows += SettingRow(getString(R.string.setting_stats), { onOff(statsVisible) },
-            adjust = { toggleStats() }, press = { toggleStats() })
-        languageRow = SettingRow(getString(R.string.setting_language), { AppLanguage.current(this).label },
-            adjust = { changeLanguage(it) }, press = { changeLanguage(1) })
-        settingRows += languageRow
-        settingRows.forEach { it.refresh(); menu.addView(it.view) }
-        menu.addView(menuRow(getString(R.string.menu_help), sizeSp = 18f) { hideMenu(); openHelp() })
-        menu.addView(TextView(this).apply {
-            setText(R.string.menu_hint)
-            setTextColor(getColor(R.color.text_secondary))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(pad, pad, pad, dp(4))
-        })
-    }
-
-    private fun menuRow(label: String, sizeSp: Float = 20f, icon: Int = 0, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        setTextColor(getColor(R.color.text))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        setPadding(dp(12), dp(8), dp(12), dp(8))
-        gravity = Gravity.CENTER_VERTICAL
-        compoundDrawablePadding = dp(12)
-        setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
-        setBackgroundResource(R.drawable.channel_item_bg)
-        isFocusable = true
-        isFocusableInTouchMode = true
-        setOnClickListener { onClick() }
-    }
-
-    private fun header(text: String) = TextView(this).apply {
-        this.text = text.uppercase(Locale.ROOT)
-        setTextColor(getColor(R.color.text_secondary))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        letterSpacing = 0.1f
-        setPadding(dp(12), dp(12), dp(12), dp(4))
-    }
-
-    private fun bufferLabel(): String {
-        // ~2.7 Mbps measured on the 720p channels; use the live figure once recording.
-        val bps = recorder?.lastSegmentBitrate?.takeIf { it > 0 } ?: 2_700_000L
-        val gb = bufferMinutes * 60.0 * bps / 8 / 1e9
-        val free = timeshiftRoot().let { it.mkdirs(); it.usableSpace } / 1e9
-        return if (gb > free - 0.3) getString(R.string.buffer_size_low, bufferMinutes, gb, free)
-        else getString(R.string.buffer_size, bufferMinutes, gb)
+    private fun showSettings(focus: Setting? = null) {
+        val channel = channels[current]
+        val own = listOf(
+            Setting(
+                getString(R.string.setting_subtitles), { onOff(subtitlesEnabled) }, { getString(R.string.badge_subtitles) },
+                adjust = { toggleSubtitles() }, press = { toggleSubtitles() },
+            )
+        )
+        val watching = listOf(
+            Setting(
+                getString(R.string.setting_timeshift), ::timeshiftValue, ::timeshiftDetail,
+                adjust = { changeTimeshift(it, wrap = false) }, press = { changeTimeshift(1, wrap = true) },
+            ),
+            Setting(
+                getString(R.string.setting_skip_ads), { onOff(skipAds) }, { getString(R.string.skip_ads_detail) },
+                adjust = { toggleSkipAds() }, press = { toggleSkipAds() },
+            ),
+            Setting(
+                getString(R.string.setting_speed), { getString(R.string.status_speed, speed) },
+                { getString(R.string.speed_detail) },
+                adjust = { setSpeed(speed + it * 0.05f) }, press = { setSpeed(1f) },
+            ),
+        )
+        val app = listOf(
+            orderSetting,
+            languageSetting,
+            Setting(getString(R.string.menu_help), press = {
+                openedFrom = null
+                closePanel()
+                openHelp()
+            }),
+            Setting(getString(R.string.setting_stats), { onOff(statsVisible) }, adjust = { toggleStats() }, press = { toggleStats() }),
+        )
+        panel.openSettings(
+            listOfNotNull(
+                // Options of the channel that is playing, if it has any.
+                (channel.name to own).takeIf { channel.subtitledPlayerId != null },
+                getString(R.string.group_watching) to watching,
+                getString(R.string.group_app) to app,
+            ),
+            focus,
+        )
     }
 
     private fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
 
-    private fun toggleTimeshift() {
-        timeshiftEnabled = !timeshiftEnabled
-        getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_TIMESHIFT, timeshiftEnabled).apply()
-        loadChannel(current, showBadge = false)
+    private fun timeshiftValue() =
+        if (timeshiftEnabled) getString(R.string.timeshift_minutes, bufferMinutes) else getString(R.string.timeshift_off)
+
+    private fun timeshiftDetail(): String {
+        if (!timeshiftEnabled) return getString(R.string.timeshift_off_detail)
+        // ~2.7 Mbps measured on the 720p channels; use the live figure once recording.
+        val bps = recorder?.lastSegmentBitrate?.takeIf { it > 0 } ?: 2_700_000L
+        val gb = bufferMinutes * 60.0 * bps / 8 / 1e9
+        val free = timeshiftRoot().let { it.mkdirs(); it.usableSpace } / 1e9
+        return if (gb > free - 0.3) getString(R.string.timeshift_detail_low, bufferMinutes, gb, free)
+        else getString(R.string.timeshift_detail, bufferMinutes, gb)
+    }
+
+    /** From off up through the lengths. Only turning it on or off has to load the channel again. */
+    private fun changeTimeshift(direction: Int, wrap: Boolean) {
+        val steps = listOf(0) + BUFFER_OPTIONS
+        val at = if (!timeshiftEnabled) 0 else steps.indexOfFirst { it >= bufferMinutes }.let { if (it < 0) steps.size - 1 else it }
+        val minutes = steps[if (wrap) (at + direction).mod(steps.size) else (at + direction).coerceIn(steps.indices)]
+        val wasEnabled = timeshiftEnabled
+        timeshiftEnabled = minutes > 0
+        if (minutes > 0) bufferMinutes = minutes
+        getPreferences(MODE_PRIVATE).edit()
+            .putBoolean(PREF_TIMESHIFT, timeshiftEnabled).putInt(PREF_BUFFER, bufferMinutes).apply()
+        recorder?.maxDurationMs = bufferMinutes * 60_000L
+        if (timeshiftEnabled != wasEnabled) loadChannel(current, showBadge = false)
     }
 
     /** BNT only has a subtitled feed for some channels (BNT 1). */
@@ -1022,7 +1074,8 @@ class MainActivity : Activity() {
     private fun toggleSubtitles() {
         subtitlesEnabled = !subtitlesEnabled
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_SUBTITLES, subtitlesEnabled).apply()
-        subtitlesRow.refresh()
+        panel.refresh()
+        if (bar.controlsOpen) bar.show(barState())
         loadChannel(current, showBadge = false) // the subtitles are in a separate feed
     }
 
@@ -1064,7 +1117,7 @@ class MainActivity : Activity() {
             }
             else -> {}
         }
-        if (transport.visibility == View.VISIBLE) renderTransport()
+        if (bar.isOpen) bar.show(barState())
     }
 
     private fun skipAdBreak() {
@@ -1082,42 +1135,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun changeBuffer(direction: Int) {
-        val i = BUFFER_OPTIONS.indexOfFirst { it >= bufferMinutes }.let { if (it < 0) BUFFER_OPTIONS.size - 1 else it }
-        bufferMinutes = BUFFER_OPTIONS[(i + direction).coerceIn(BUFFER_OPTIONS.indices)]
-        getPreferences(MODE_PRIVATE).edit().putInt(PREF_BUFFER, bufferMinutes).apply()
-        recorder?.maxDurationMs = bufferMinutes * 60_000L
-    }
-
-    private fun showMenu() {
-        settingRows.forEach { it.refresh() }
-        val channel = channels[current]
-        val options = if (channel.subtitledPlayerId != null) View.VISIBLE else View.GONE
-        channelHeader.text = channel.name.uppercase(Locale.ROOT)
-        channelHeader.visibility = options
-        subtitlesRow.view.visibility = options
-        subtitlesRow.refresh()
-        // Marks the channel that is playing, for when the focus moves away from it.
-        channels.indices.forEach {
-            (menu.getChildAt(1 + it) as TextView)
-                .setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (it == current) R.drawable.ic_play else 0, 0)
-        }
-        menuPanel.visibility = View.VISIBLE
-        transport.visibility = View.GONE // it would run under the menu
-        helpStep(HelpStep.MENU)
-        menu.getChildAt(1 + current).requestFocus() // after the "Channels" header
-    }
-
-    private fun hideMenu() {
-        if (menuPanel.visibility != View.VISIBLE) return
-        menuPanel.visibility = View.GONE
-        if (player?.playWhenReady == false) showTransport() // still paused
-    }
-
     // ---- Remote control help ----
-
-    /** What the viewer has to have done for the help to close by itself. */
-    private enum class HelpStep { CHANNEL, PAUSE, MENU }
 
     /**
      * Shows the help on the first runs of a new install, until the viewer closes it or uses a button.
@@ -1138,11 +1156,9 @@ class MainActivity : Activity() {
 
     private fun openHelp() {
         helpOpen = true
-        helpDone.clear()
         helpRemote.reset()
-        main.removeCallbacks(finishHelp)
         applyStatsVisibility() // same corner
-        placeError()
+        placeLoading()
         help.animate().cancel()
         help.alpha = 0f
         help.visibility = View.VISIBLE
@@ -1154,25 +1170,26 @@ class MainActivity : Activity() {
     private fun closeHelp(seen: Boolean = true) {
         if (!helpOpen) return
         helpOpen = false
-        main.removeCallbacks(finishHelp)
         main.removeCallbacks(helpTimeout)
         if (seen) getPreferences(MODE_PRIVATE).edit().putInt(PREF_HELP_RUNS, HELP_MAX_RUNS).apply()
         help.animate().alpha(0f).setDuration(HELP_FADE_MS).withEndAction {
             help.visibility = View.GONE
             applyStatsVisibility()
-            placeError()
+            placeLoading()
         }
         showTvChannelsNotice()
     }
 
-    /** Errors show at the top center, or between the channel's name and the help while that is open. */
-    private fun placeError() {
-        errorText.layoutParams = (errorText.layoutParams as FrameLayout.LayoutParams).apply {
-            gravity = Gravity.TOP or if (helpOpen) Gravity.START else Gravity.CENTER_HORIZONTAL
-            topMargin = dp(if (helpOpen) 140 else 32)
-            marginStart = dp(32)
-            marginEnd = if (helpOpen) dp(32) + help.layoutParams.width + dp(16) else dp(32)
-        }
+    /** The logo, spinner and errors keep to the part of the picture that the help and the controls leave free. */
+    private fun placeLoading() {
+        val controls = bar.controlsOpen
+        statsView.alpha = if (controls) 0f else 1f // it would show through them
+        loadingScreen.setPadding(
+            0, 0, if (helpOpen) help.layoutParams.width + dp(32) else 0, if (controls) resources.displayMetrics.heightPixels * 3 / 5 else 0,
+        )
+        // No room for both, and the controls name the channel.
+        val height = if (controls) 0 else dp(135)
+        if (logo.layoutParams.height != height) logo.layoutParams = logo.layoutParams.apply { this.height = height }
     }
 
     /** Counts from the last channel's first picture, so a slow start doesn't use up the time. */
@@ -1181,20 +1198,9 @@ class MainActivity : Activity() {
         if (helpOpen) main.postDelayed(helpTimeout, HELP_TIMEOUT_MS)
     }
 
-    private fun helpStep(step: HelpStep) {
-        if (!helpOpen) return
-        helpDone += step
-        if (helpDone.size == HelpStep.values().size) {
-            main.removeCallbacks(finishHelp)
-            main.postDelayed(finishHelp, 1_200) // long enough to see the last button light up
-        }
-    }
-
     /** Marks a button the viewer pressed in the player. */
-    private fun helpButton(button: RemoteView.Button, step: HelpStep? = null) {
-        if (!helpOpen) return
-        helpRemote.markUsed(button)
-        step?.let(::helpStep)
+    private fun helpButton(button: RemoteView.Button) {
+        if (helpOpen) helpRemote.markUsed(button)
     }
 
     // ---- Keys ----
@@ -1202,38 +1208,48 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
-        val menuOpen = menuPanel.visibility == View.VISIBLE
 
         if (reminderKey(event)) return true
         if (guide.isOpen) {
             if (guide.onKey(event)) return true
             // Numbers and MENU lead back to the player.
-            if (down && (code == KeyEvent.KEYCODE_MENU || code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9)) guide.close()
+            if (down && (code == KeyEvent.KEYCODE_MENU || code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9)) {
+                openedFrom = null
+                guide.close()
+            }
         }
 
-        // OK: short press pauses, long press opens the menu.
-        if (isConfirm(code) && okLongPress) {
-            if (event.action == KeyEvent.ACTION_UP) okLongPress = false
-            return true // rest of the press that opened the menu
+        // The rest of the press that opened the controls must not press a button in them.
+        if (isConfirm(code) && okOpenedControls) {
+            if (event.action == KeyEvent.ACTION_UP) okOpenedControls = false
+            if (event.repeatCount > 0 || !down) return true
         }
-        if (isConfirm(code) && !menuOpen) {
-            if (down && event.repeatCount > 0 &&
-                (event.isLongPress || event.eventTime - event.downTime >= LONG_PRESS_MS)
-            ) {
-                okLongPress = true
+        if (panel.isOpen && panel.onKey(event)) return true
+        if (justTimedOut(event)) return true
+        if (isConfirm(code) && !panel.isOpen && !bar.controlsOpen) {
+            if (down && event.repeatCount == 0) {
                 helpButton(RemoteView.Button.OK)
-                showMenu()
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                helpButton(RemoteView.Button.OK, HelpStep.PAUSE)
-                togglePause()
+                okOpenedControls = true
+                // With nothing open, OK brings up the buttons, with Pause selected. A paused channel just goes on.
+                if (player?.playWhenReady == false) togglePause() else openControls()
             }
             return true
         }
 
+        if (code == KeyEvent.KEYCODE_BACK && !down && swallowBackUp) {
+            swallowBackUp = false
+            return true
+        }
         if (!down) return super.dispatchKeyEvent(event)
+        if (bar.controlsOpen) keepControls()
         when (code) {
             KeyEvent.KEYCODE_BACK -> when {
-                menuOpen -> { hideMenu(); return true }
+                panel.isOpen -> { panelBack(); return true }
+                bar.controlsOpen -> {
+                    closeBar()
+                    if (player?.playWhenReady == false) showSeekBar()
+                    return true
+                }
                 helpOpen -> { closeHelp(); return true }
             }
             KeyEvent.KEYCODE_CHANNEL_UP -> { switchBy(1); return true }
@@ -1245,7 +1261,10 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-30_000); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
             KeyEvent.KEYCODE_MEDIA_NEXT -> { goLive(); return true }
-            KeyEvent.KEYCODE_INFO -> { toggleStats(); return true }
+            KeyEvent.KEYCODE_INFO -> {
+                if (!panel.isOpen && !bar.controlsOpen) showChannelBar()
+                return true
+            }
             KeyEvent.KEYCODE_GUIDE -> { openGuide(); return true }
             KeyEvent.KEYCODE_CAPTIONS -> {
                 if (channels[current].subtitledPlayerId != null) {
@@ -1255,37 +1274,21 @@ class MainActivity : Activity() {
                 return true
             }
             KeyEvent.KEYCODE_MENU -> {
-                if (menuOpen) hideMenu() else showMenu()
+                if (panel.isOpen) panelBack() else openSettings()
                 return true
             }
         }
-        if (menuOpen) {
-            if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                val row = currentFocus?.tag as? SettingRow
-                if (row != null) {
-                    row.adjust(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
-                    row.refresh()
-                } else if (event.repeatCount == 0) { // not when seeking was still held as the menu opened
-                    if (code == KeyEvent.KEYCODE_DPAD_LEFT) openGuide() else openGrid()
-                }
-                return true
-            }
-            return super.dispatchKeyEvent(event)
-        }
+        if (panel.isOpen) return super.dispatchKeyEvent(event)
+        if (bar.controlsOpen) return bar.onArrow(event) || super.dispatchKeyEvent(event)
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> {
-                helpButton(RemoteView.Button.UP, HelpStep.CHANNEL)
+                helpButton(RemoteView.Button.UP)
                 switchBy(1)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                // The bottom bar says so. A way into the menu that needs no long press.
-                if (transport.visibility == View.VISIBLE && transportFromKey) {
-                    showMenu()
-                } else {
-                    helpButton(RemoteView.Button.DOWN, HelpStep.CHANNEL)
-                    switchBy(-1)
-                }
+                helpButton(RemoteView.Button.DOWN)
+                switchBy(-1)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -1302,6 +1305,30 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /**
+     * A press just after the controls closed by themselves was still meant for them, not to change the
+     * channel or leave the app. The arrows bring them back and move on from there. OK only brings them
+     * back, because it could pause or switch by accident.
+     */
+    private fun justTimedOut(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0 || controlsTimedOutAt == 0L) return false
+        val recent = SystemClock.elapsedRealtime() - controlsTimedOutAt < CONTROLS_GRACE_MS
+        controlsTimedOutAt = 0 // only the first press
+        if (!recent || bar.controlsOpen || panel.isOpen || guide.isOpen) return false
+        val confirm = isConfirm(event.keyCode)
+        when {
+            event.keyCode == KeyEvent.KEYCODE_BACK -> swallowBackUp = true
+            confirm || event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                okOpenedControls = confirm
+                bar.open(PlayerBar.Mode.CONTROLS, barState(), resume = true)
+                keepControls()
+                if (!confirm) bar.onArrow(event)
+            }
+            else -> return false
+        }
+        return true
+    }
+
     /** 10 s per press; holding the key moves faster the longer it is held. */
     private fun seekStep(event: KeyEvent): Long =
         if (event.repeatCount == 0) 10_000L else (5_000L + event.repeatCount * 500L).coerceAtMost(60_000L)
@@ -1315,6 +1342,8 @@ class MainActivity : Activity() {
     /** Number keys: "1" waits briefly for a second digit when channel 10+ exists, like a TV. */
     private fun digit(d: Int) {
         main.removeCallbacks(commitTyped)
+        openedFrom = null
+        closePanel() // the number shows in its corner
         typedNumber = typedNumber * 10 + d
         if (typedNumber == 0) return
         if (typedNumber * 10 > channels.size) {
@@ -1329,21 +1358,19 @@ class MainActivity : Activity() {
         main.removeCallbacks(commitTyped)
         val n = typedNumber
         typedNumber = 0
-        if (n in 1..channels.size) { hideMenu(); loadChannel(n - 1, showBadge = true) }
+        if (n in 1..channels.size) switchTo(n - 1)
         else showMessage(getString(R.string.no_channel, n))
     }
 
     private fun switchBy(delta: Int) {
-        loadChannel((current + delta + channels.size) % channels.size, showBadge = true)
+        switchTo((current + delta + channels.size) % channels.size)
     }
 
-    private fun showBadge() {
-        val text = SpannableStringBuilder("${current + 1}  ${channels[current].name}")
-        val start = text.length
-        if (subtitlesActive()) text.append("\n").append(getString(R.string.badge_subtitles))
-        text.append("\n").append(getString(R.string.badge_menu))
-        text.setSpan(RelativeSizeSpan(0.5f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        showBadgeText(text)
+    private fun switchTo(index: Int) {
+        openedFrom = null
+        closePanel()
+        badge.visibility = View.GONE
+        loadChannel(index, showBadge = true)
     }
 
     private fun showMessage(message: String, durationMs: Long = 5_000) {
@@ -1365,7 +1392,7 @@ class MainActivity : Activity() {
         statsVisible = !statsVisible
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_STATS, statsVisible).apply()
         applyStatsVisibility()
-        settingRows.forEach { it.refresh() }
+        panel.refresh()
     }
 
     private fun applyStatsVisibility() {
@@ -1439,8 +1466,6 @@ class MainActivity : Activity() {
 
         private const val TAG = "MainActivity"
         private const val STATE_LANGUAGE_CHANGED = "language_changed"
-        private const val REQ_GRID = 1
-        private const val REQ_ORDER = 2
         private const val PREF_HIDDEN_NOTICE = "hidden_tv_channels_notice"
         private const val PREF_CHANNEL = "channel" // index, used before v1.7
         private const val PREF_CHANNEL_NAME = "channel_name"
@@ -1464,7 +1489,10 @@ class MainActivity : Activity() {
         private val BUFFER_OPTIONS = listOf(5, 10, 15, 20, 30, 45, 60, 90, 120, 180)
         private const val MIN_SPEED = 0.25f
         private const val MAX_SPEED = 2f
-        private const val LONG_PRESS_MS = 400L
+        private const val CHANNEL_BAR_MS = 4_000L
+        private const val SEEK_BAR_MS = 4_000L
+        private const val CONTROLS_GRACE_MS = 1_500L
+        private const val CONTROLS_MS = 20_000L // time to read the cards: once it closes, DOWN changes the channel
         private const val OLDEST_MARGIN_MS = 15_000L
     }
 }

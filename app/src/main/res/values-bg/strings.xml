@@ -4,69 +4,43 @@
     <string name="help_down">Предишен канал</string>
     <string name="help_left">Назад</string>
     <string name="help_right">Напред</string>
-    <string name="help_ok">Натиснете OK за пауза или пускане</string>
-    <string name="help_hold_ok">Задръжте OK за канали и настройки</string>
-    <string name="help_close">BACK затваря. Помощта е и в менюто.</string>
+    <string name="help_ok">Натиснете OK за пауза или за друго предаване</string>
+    <string name="help_close">BACK затваря. Помощта е и в „Настройки“.</string>
 
-    <string name="live">НА ЖИВО</string>
-    <string name="behind_live">−%1$s спрямо ефира</string>
+    <string name="live">На живо</string>
     <string name="loading">Зарежда се…</string>
     <string name="status_paused">Пауза</string>
     <string name="status_speed">%1$.2fx</string>
-    <string name="status_timeshift_off">без отложено гледане</string>
-    <string name="status_subtitles">субтитри</string>
     <string name="status_ad">Реклама</string>
-
-    <string name="transport_hint_menu">"OK пауза  ·  ◀\uFE0E ▶\uFE0E превъртане  ·  ▼ меню"</string>
-    <string name="transport_hint_hold">"OK пауза  ·  ◀\uFE0E ▶\uFE0E превъртане  ·  задръжте OK за меню"</string>
-    <string name="transport_hint_menu_paused">"OK пускане  ·  ◀\uFE0E ▶\uFE0E превъртане  ·  ▼ меню"</string>
-    <string name="transport_hint_hold_paused">"OK пускане  ·  ◀\uFE0E ▶\uFE0E превъртане  ·  задръжте OK за меню"</string>
 
     <string name="error_channel">%1$s не се зарежда. Нов опит…\n▲ ▼ друг канал</string>
     <string name="error_offline">Няма връзка с интернет. Нов опит…\nПроверете мрежовите настройки на телевизора.</string>
 
     <string name="badge_subtitles">Автоматични субтитри, възможни са грешки</string>
-    <string name="badge_menu">Задръжте OK за меню</string>
     <string name="no_channel">Няма канал %1$d</string>
     <string name="subtitles_on">Субтитрите са включени</string>
     <string name="subtitles_off">Субтитрите са изключени</string>
     <string name="not_saved">Тази част вече не е запазена.\nПродължаваме от най-старата запазена.</string>
     <string name="not_kept">%1$s не пази толкова стар запис.\nВърнахте се на живо.</string>
-    <string name="not_kept_timeshift_off">%1$s не пази толкова стар запис. Върнахте се на живо.\nЗа по-дълги паузи включете „Отложено гледане“ в менюто.</string>
+    <string name="not_kept_timeshift_off">%1$s не пази толкова стар запис. Върнахте се на живо.\nЗа по-дълги паузи увеличете „Пауза и превъртане“ в настройките.</string>
     <string name="caught_up">Настигнахте ефира и скоростта отново е 1x.</string>
     <string name="ads_skipped">Прескочени реклами: %1$s</string>
     <string name="ads_live">Тези реклами вървят в момента и не могат да се прескочат.\nЗа да ги прескачате, гледайте няколко минути след ефира.</string>
     <string name="tv_channels_hidden">Списъкът с канали на телевизора още не показва тези канали.\nЗа да ги добавите: Input &gt; Streaming, изберете BG live TV и натиснете OK.</string>
 
     <string name="channels">Канали</string>
-    <string name="menu_grid">"Всички с картина  ▶\uFE0E"</string>
     <string name="arrange_channels">Подреждане на каналите</string>
     <string name="settings">Настройки</string>
     <string name="setting_subtitles">Субтитри</string>
-    <string name="setting_timeshift">Отложено гледане</string>
-    <string name="setting_buffer">Запазва до</string>
+    <string name="setting_timeshift">Пауза и превъртане</string>
     <string name="setting_skip_ads">Прескачане на реклами (bTV)</string>
     <string name="setting_speed">Скорост</string>
     <string name="setting_stats">Технически данни</string>
     <string name="setting_language">Език (Language)</string>
     <string name="on">Вкл.</string>
     <string name="off">Изкл.</string>
-    <string name="buffer_size">"%1$d мин  ~%2$.1f GB"</string>
-    <string name="buffer_size_low">"%1$d мин  ~%2$.1f GB\n(свободни: %3$.1f GB)"</string>
     <string name="menu_help">Помощ за дистанционното</string>
-    <string name="menu_hint">"◀\uFE0E ▶\uFE0E промяна  ·  OK на „Скорост“: 1x  ·  BACK затваря"</string>
 
-    <string name="grid_hint">"Избраният канал върви, другите показват скорошна картина  ·  OK го отваря  ·  BACK връща"</string>
-    <string name="tile_live">● на живо</string>
-    <string name="tile_loading">зарежда се…</string>
-    <string name="tile_error">не се зарежда</string>
-    <string name="tile_seconds_ago">преди %1$d сек</string>
-    <string name="tile_minutes_ago">преди %1$d мин</string>
-    <string name="tile_now_next">"%1$s: %2$s до %3$s  ·  После: %4$s"</string>
-    <string name="tile_now">"%1$s: %2$s до %3$s"</string>
-
-    <string name="order_help">OK хваща канал, ▲ ▼ го местят, OK го пуска.\nСписъкът с канали на телевизора е в същия ред. BACK затваря.</string>
-    <string name="order_row">"Ред:   ‹  %1$s  ›"</string>
     <string name="order_default">По подразбиране</string>
     <string name="order_alphabetical">По азбучен ред</string>
     <string name="order_custom">Собствен</string>
@@ -75,7 +49,6 @@
     <string name="open_in_app">Отваряне в BG live TV</string>
     <string name="media_live">На живо, канал %1$d</string>
 
-    <string name="menu_guide">"◀\uFE0E  Програма"</string>
     <string name="guide_now">Сега</string>
     <string name="guide_today">Днес</string>
     <string name="guide_tomorrow">Утре</string>
@@ -97,4 +70,33 @@
     <string name="reminder_since">По %1$s от %2$s</string>
     <string name="reminder_keys">"OK превключва  ·  BACK затваря"</string>
     <string name="reminder_here">Започва сега: %1$s</string>
+
+    <string name="button_pause">Пауза</string>
+    <string name="button_play">Пускане</string>
+    <string name="button_live">Към ефира</string>
+    <string name="button_guide">Програма</string>
+    <string name="button_subtitles_on">Субтитри: вкл.</string>
+    <string name="button_subtitles_off">Субтитри: изкл.</string>
+    <string name="timeline">Времева лента</string>
+    <string name="bar_next">После, %1$s</string>
+    <string name="bar_behind">след ефира</string>
+    <string name="hint_playing">"OK показва бутоните  ·  ◀\uFE0E ▶\uFE0E превъртане"</string>
+    <string name="hint_paused">"OK пуска  ·  ◀\uFE0E ▶\uFE0E превъртане"</string>
+    <string name="until">до %1$s</string>
+    <string name="channel_number">Канал %1$d</string>
+    <string name="order">Ред</string>
+    <string name="group_watching">Гледане</string>
+    <string name="group_app">Приложение</string>
+    <string name="timeshift_minutes">до %1$d мин</string>
+    <string name="timeshift_off">Кратко</string>
+    <string name="timeshift_detail">Пази последните %1$d минути на телевизора (около %2$.1f GB).</string>
+    <string name="timeshift_detail_low">Пази последните %1$d минути на телевизора. Нужни са около %2$.1f GB, свободни са само %3$.1f GB.</string>
+    <string name="timeshift_off_detail">Само колкото пази самият канал, при БНТ около 30 секунди.</string>
+    <string name="skip_ads_detail">Работи, когато гледате няколко минути след ефира.</string>
+    <string name="speed_detail">OK връща нормалната скорост.</string>
+    <string name="hint_channels">"▲ ▼ канал  ·  OK го пуска  ·  BACK връща"</string>
+    <string name="hint_settings">"◀\uFE0E ▶\uFE0E промяна  ·  BACK връща"</string>
+    <string name="hint_order">"OK хваща канал  ·  BACK връща"</string>
+    <string name="hint_order_moving">"▲ ▼ местят канала  ·  OK го пуска на място"</string>
+    <string name="order_detail">Списъкът с канали на телевизора е в същия ред.</string>
 </resources>

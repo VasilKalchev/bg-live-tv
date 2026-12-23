@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 
 /**
- * The user's channel order, shared by the app's menu, its grid and the TV's channel list.
+ * The user's channel order, shared by the app's lists and the TV's channel list.
  * Saved as channel names, so it survives app updates: channels the order doesn't mention yet
  * (added by an update) go at the end in their default order, and removed ones are dropped.
  */
@@ -23,9 +23,6 @@ object ChannelOrder {
         val ordered = saved.mapNotNull { byName[it] }
         return ordered + StreamResolver.channels.filter { it !in ordered }
     }
-
-    /** The channel number at [index], padded with a digit-wide space so names line up in lists. */
-    fun paddedNumber(index: Int) = "${index + 1}".padStart(2, '\u2007')
 
     fun isCustom(context: Context) = prefs(context).contains(PREF_NAMES)
 

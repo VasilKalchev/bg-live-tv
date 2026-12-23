@@ -48,6 +48,14 @@
             android:textSize="14sp" />
     </LinearLayout>
 
+    <!-- Only in the channel list: the guide shows the times instead. -->
+    <io.github.vasilkalchev.bglivetv.TimelineView
+        android:id="@+id/progress"
+        android:layout_width="44dp"
+        android:layout_height="4dp"
+        android:layout_marginStart="14dp"
+        android:visibility="gone" />
+
     <ImageView
         android:id="@+id/bell"
         android:layout_width="18dp"

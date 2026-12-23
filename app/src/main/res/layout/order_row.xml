@@ -1,0 +1,47 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/guide_row_bg"
+    android:defaultFocusHighlightEnabled="false"
+    android:gravity="center_vertical"
+    android:minHeight="44dp"
+    android:orientation="horizontal"
+    android:paddingEnd="12dp"
+    android:paddingStart="8dp">
+    <ImageView
+        android:id="@+id/logo"
+        android:layout_width="60dp"
+        android:layout_height="34dp"
+        android:background="@drawable/guide_logo_bg"
+        android:importantForAccessibility="no"
+        android:padding="4dp"
+        android:scaleType="fitCenter" />
+
+    <TextView
+        android:id="@+id/number"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:layout_marginStart="12dp"
+        android:minWidth="26dp"
+        android:textColor="@color/guide_detail_text"
+        android:textSize="17sp" />
+
+    <TextView
+        android:id="@+id/title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:textColor="@color/text"
+        android:textSize="17sp" />
+
+    <ImageView
+        android:id="@+id/move"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_reorder" />
+</LinearLayout>
