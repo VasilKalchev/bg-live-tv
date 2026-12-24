@@ -42,11 +42,8 @@ object TvChannelSync {
     fun inputId(context: Context): String =
         TvContract.buildInputId(ComponentName(context, BgTvInputService::class.java))
 
-    /**
-     * Channels the TV input can play, in the user's order ([ChannelOrder]). bTV needs the IMA ad SDK
-     * and an on-screen view, so it is left out.
-     */
-    fun tvChannels(context: Context) = ChannelOrder.channels(context).filter { it.dai == null }
+    /** Channels the TV input can play, in the user's order ([ChannelOrder]). */
+    fun tvChannels(context: Context) = ChannelOrder.channels(context)
 
     /**
      * [sync] on a background thread. Calls queue up, and a queued call finds the guide fresh and skips it.
@@ -171,6 +168,7 @@ object TvChannelSync {
     private fun updateVideoFormats(context: Context) {
         if (channelIds(context).isEmpty()) return // no TV database
         for (channel in tvChannels(context)) {
+            if (channel.dai != null) continue // measuring bTV would start an ad session
             if (!VideoFormats.isDue(context, channel.name)) continue
             try {
                 val format = VideoFormats.measure(context, channel)

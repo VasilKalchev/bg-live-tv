@@ -11,8 +11,11 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -35,6 +38,7 @@ class BgTvInputService : TvInputService() {
     private class PlayerSession(private val context: Context) : Session(context) {
         private val main = Handler(Looper.getMainLooper())
         private val io = Executors.newSingleThreadExecutor()
+        private val adIo = Executors.newSingleThreadExecutor() // so a slow ad server (bTV) doesn't hold up the next channel
         private val http = DefaultHttpDataSource.Factory()
             .setUserAgent(StreamResolver.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
@@ -83,8 +87,12 @@ class BgTvInputService : TvInputService() {
                     }
 
                     override fun onCues(cueGroup: CueGroup) {
-                        subtitleView?.setCues(cueGroup.cues)
+                        subtitleView.setCues(cueGroup.cues)
                     }
+
+                    override fun onMetadata(metadata: Metadata) = dai.onMetadata(metadata)
+
+                    override fun onIsPlayingChanged(isPlaying: Boolean) = dai.onPlayingChanged(isPlaying)
                 })
             }
         private var channel: Channel? = null
@@ -96,11 +104,26 @@ class BgTvInputService : TvInputService() {
          * other than its own tuner. TV apps that do support it can still switch them.
          */
         private var subtitlesEnabled = MainActivity.subtitlesSetting(context)
-        private var subtitleView: SubtitleView? = null
+        private val subtitleView = SubtitleView(context).apply {
+            setUserDefaultStyle()
+            setUserDefaultTextSize()
+        }
+        /** Google IMA draws its ad UI (if any) here during bTV ad breaks. */
+        private val adUi = FrameLayout(context)
+        /**
+         * Made before the TV app asks for it, because an ad session can start earlier. If anything in it
+         * could take the focus, Android would send it the arrows and OK instead of the TV app.
+         */
+        private val overlay = FrameLayout(context).apply {
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            addView(adUi)
+            addView(subtitleView)
+        }
+        private val dai = DaiSession(context, adUi, { player }, {})
         private val refreshToken = Runnable { channel?.let(::refresh) }
 
         init {
-            setOverlayViewEnabled(true) // the TV app doesn't draw subtitles, the session has to
+            setOverlayViewEnabled(true) // the TV app doesn't draw subtitles or the ad UI, the session has to
         }
 
         override fun onTune(channelUri: Uri): Boolean {
@@ -127,7 +150,8 @@ class BgTvInputService : TvInputService() {
             main.removeCallbacks(refreshToken)
             notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING)
             player.stop()
-            subtitleView?.setCues(emptyList())
+            if (channel.dai == null) dai.release()
+            subtitleView.setCues(emptyList())
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitles).build()
             if (channel.subtitledPlayerId != null) {
@@ -136,18 +160,29 @@ class BgTvInputService : TvInputService() {
             http.setDefaultRequestProperties(
                 mapOf("Referer" to channel.pageReferer, "Origin" to StreamResolver.originOf(channel.pageReferer))
             )
-            io.execute {
+            worker(channel).execute {
                 val result = runCatching {
-                    if (fresh) StreamCache.refresh(channel, subtitles) else StreamCache.resolve(channel, subtitles)
+                    when {
+                        channel.dai != null -> dai.newSession(channel.dai)
+                        fresh -> StreamCache.refresh(channel, subtitles)
+                        else -> StreamCache.resolve(channel, subtitles)
+                    }
                 }
                 main.post {
-                    if (id != request) return@post
+                    if (id != request) return@post releaseUnusedAds()
                     result.onSuccess { stream -> play(channel, stream) }.onFailure {
                         Log.w(TAG, "could not resolve ${channel.name}: ${it.message}")
                         giveUp(channel)
                     }
                 }
             }
+        }
+
+        private fun worker(channel: Channel) = if (channel.dai != null) adIo else io
+
+        /** Ends an ad session that only started after the viewer had already left the channel. */
+        private fun releaseUnusedAds() {
+            if (channel?.dai == null) dai.release()
         }
 
         /** Without a working subtitled feed, plays the normal one. Otherwise tells the TV app there is no picture. */
@@ -177,12 +212,13 @@ class BgTvInputService : TvInputService() {
         private fun refresh(channel: Channel) {
             val id = request
             val subtitles = subtitlesActive(channel)
-            io.execute {
+            worker(channel).execute {
                 val result = runCatching {
-                    StreamCache.refresh(channel, subtitles).also { StreamCache.variant(it, channel.pageReferer) }
+                    if (channel.dai != null) dai.newSession(channel.dai)
+                    else StreamCache.refresh(channel, subtitles).also { StreamCache.variant(it, channel.pageReferer) }
                 }
                 main.post {
-                    if (id != request) return@post
+                    if (id != request) return@post releaseUnusedAds()
                     result.onSuccess { stream ->
                         Log.i(TAG, "new token for ${channel.name}")
                         play(channel, stream)
@@ -234,16 +270,15 @@ class BgTvInputService : TvInputService() {
 
         private fun subtitlesActive(channel: Channel) = subtitlesEnabled && channel.subtitledPlayerId != null
 
-        override fun onCreateOverlayView(): View = SubtitleView(context).apply {
-            setUserDefaultStyle()
-            setUserDefaultTextSize()
-            subtitleView = this
-        }
+        override fun onCreateOverlayView(): View = overlay
 
         override fun onRelease() {
             request++
+            channel = null
             main.removeCallbacksAndMessages(null)
             io.shutdownNow()
+            adIo.shutdownNow()
+            dai.release()
             player.release()
         }
     }
