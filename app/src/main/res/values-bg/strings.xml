@@ -34,6 +34,7 @@
     <string name="setting_subtitles">Субтитри</string>
     <string name="setting_timeshift">Пауза и превъртане</string>
     <string name="setting_skip_ads">Прескачане на реклами (bTV)</string>
+    <string name="setting_ad_volume">Звук на рекламите (bTV)</string>
     <string name="setting_speed">Скорост</string>
     <string name="setting_stats">Технически данни</string>
     <string name="setting_language">Език (Language)</string>
@@ -93,6 +94,10 @@
     <string name="timeshift_detail_low">Пази последните %1$d минути на телевизора. Нужни са около %2$.1f GB, свободни са само %3$.1f GB.</string>
     <string name="timeshift_off_detail">Само колкото пази самият канал, при БНТ около 30 секунди.</string>
     <string name="skip_ads_detail">Работи, когато гледате няколко минути след ефира.</string>
+    <string name="ad_volume_detail">По време на рекламните паузи. Важи и в приложението за канали на телевизора.</string>
+    <string name="ad_volume_normal">Нормален</string>
+    <string name="ad_volume_percent">%1$d%%</string>
+    <string name="ad_volume_muted">Без звук</string>
     <string name="speed_detail">OK връща нормалната скорост.</string>
     <string name="hint_channels">"▲ ▼ канал  ·  OK го пуска  ·  BACK връща"</string>
     <string name="hint_settings">"◀\uFE0E ▶\uFE0E промяна  ·  BACK връща"</string>

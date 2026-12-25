@@ -97,6 +97,7 @@ class MainActivity : Activity() {
     private val refreshProgramme = Runnable { refreshProgramme() }
     private var http: DefaultHttpDataSource.Factory? = null
     private var dai: DaiSession? = null
+    private val adVolume by lazy { AdVolume(this) { player } }
     private var adPlaying = false
     private var skipAds = true
     private var adBreakEndMs = C.TIME_UNSET // where the current ad break ends, in player position
@@ -269,6 +270,7 @@ class MainActivity : Activity() {
         request++
         main.removeCallbacksAndMessages(null)
         stopRecorder()
+        adVolume.stop()
         dai?.release()
         dai = null
         mediaSession?.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_NONE, 0, 0f).build())
@@ -681,6 +683,7 @@ class MainActivity : Activity() {
         if (showBadge) showLogo(channel) // not when the same channel reloads
         val subs = subtitlesActive()
         lastCueAtMs = 0
+        adVolume.watch(channel)
         adPlaying = false
         adBreakEndMs = C.TIME_UNSET
         http?.setDefaultRequestProperties(
@@ -1013,6 +1016,10 @@ class MainActivity : Activity() {
                 adjust = { toggleSkipAds() }, press = { toggleSkipAds() },
             ),
             Setting(
+                getString(R.string.setting_ad_volume), ::adVolumeValue, { getString(R.string.ad_volume_detail) },
+                adjust = { changeAdVolume(it, wrap = false) }, press = { changeAdVolume(1, wrap = true) },
+            ),
+            Setting(
                 getString(R.string.setting_speed), { getString(R.string.status_speed, speed) },
                 { getString(R.string.speed_detail) },
                 adjust = { setSpeed(speed + it * 0.05f) }, press = { setSpeed(1f) },
@@ -1082,6 +1089,19 @@ class MainActivity : Activity() {
     private fun toggleSkipAds() {
         skipAds = !skipAds
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_SKIP_ADS, skipAds).apply()
+    }
+
+    private fun adVolumeValue() = when (val percent = AdVolume.setting(this)) {
+        100 -> getString(R.string.ad_volume_normal)
+        0 -> getString(R.string.ad_volume_muted)
+        else -> getString(R.string.ad_volume_percent, percent)
+    }
+
+    /** RIGHT is louder. OK goes down step by step, then back to normal. */
+    private fun changeAdVolume(direction: Int, wrap: Boolean) {
+        val steps = AdVolume.OPTIONS
+        val at = steps.indexOf(AdVolume.setting(this)).coerceAtLeast(0)
+        AdVolume.set(this, steps[if (wrap) (at + direction).mod(steps.size) else (at - direction).coerceIn(steps.indices)])
     }
 
     /**

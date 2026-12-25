@@ -41,6 +41,7 @@
     <string name="setting_subtitles">Subtitles</string>
     <string name="setting_timeshift">Pause and rewind</string>
     <string name="setting_skip_ads">Skip ads (bTV)</string>
+    <string name="setting_ad_volume">Ad volume (bTV)</string>
     <string name="setting_speed">Speed</string>
     <string name="setting_stats">Technical details</string>
     <string name="setting_language">Language (Език)</string>
@@ -104,6 +105,10 @@
     <string name="timeshift_detail_low">Saves the last %1$d minutes on the TV. Needs about %2$.1f GB, only %3$.1f GB are free.</string>
     <string name="timeshift_off_detail">Only as far back as the channel itself keeps, about 30 seconds on BNT.</string>
     <string name="skip_ads_detail">Works when you watch a few minutes behind live.</string>
+    <string name="ad_volume_detail">During ad breaks. Also in the TV\'s own channel app.</string>
+    <string name="ad_volume_normal">Normal</string>
+    <string name="ad_volume_percent">%1$d%%</string>
+    <string name="ad_volume_muted">Muted</string>
     <string name="speed_detail">OK goes back to normal speed.</string>
     <string name="hint_channels">"▲ ▼ channel  ·  OK plays it  ·  BACK returns"</string>
     <string name="hint_settings">"◀\uFE0E ▶\uFE0E change  ·  BACK returns"</string>
