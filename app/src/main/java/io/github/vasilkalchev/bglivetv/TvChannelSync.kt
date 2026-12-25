@@ -37,6 +37,30 @@ object TvChannelSync {
     /** TCL's TV app needs non-standard channel data to show logos; see [writeChannels] and [writeLogos]. */
     val isTcl = Build.MANUFACTURER.equals("TCL", ignoreCase = true)
 
+    /** Short texts for the TV's channel info. Keyed by channel name; a channel missing here gets none. */
+    private val descriptions = mapOf(
+        "BNT 1" to "Bulgarian National Television, the main channel.",
+        "BNT 2" to "Bulgarian National Television, the second channel.",
+        "BNT 3" to "Bulgarian National Television, the third channel.",
+        "BNT 4" to "Bulgarian National Television, the fourth channel.",
+        "Nova" to "Bulgarian TV channel Nova.",
+        "Nova News" to "Nova's news channel.",
+        "bTV" to "Bulgarian TV channel bTV.",
+        "TV1" to "Bulgarian TV channel TV1.",
+        "The Voice" to "Bulgarian music channel The Voice.",
+        "City TV" to "Bulgarian TV channel City TV.",
+        "DSTV" to "Bulgarian TV channel DSTV.",
+        "Kanal 3" to "Bulgarian TV channel Kanal 3.",
+        "Eurocom" to "Bulgarian TV channel Eurocom.",
+        "DW" to "Deutsche Welle, the German public broadcaster, in English.",
+        "Code Fashion" to "Fashion channel Code Fashion.",
+        "Code Health" to "Health channel Code Health.",
+        "France 24" to "France 24, the English-language news channel from France.",
+        "Bulgaria ON AIR" to "Bulgarian TV channel Bulgaria ON AIR.",
+        "Bloomberg TV" to "Bloomberg TV Bulgaria, business and financial news.",
+        "Euronews BG" to "Euronews, the European news channel, in Bulgarian.",
+    )
+
     private val background = Executors.newSingleThreadExecutor()
 
     fun inputId(context: Context): String =
@@ -101,11 +125,11 @@ object TvChannelSync {
         }
         writeLogos(context, ids)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val fresh = GuideStore.refresh(context)
-        val guide = GuideStore.get(context)
         // A channel list change (an app update that adds channels) needs a guide for the new ones now.
         val channelSet = ids.keys.sorted().joinToString("|")
         val sameChannels = prefs.getString(PREF_GUIDE_CHANNELS, null) == channelSet
+        val fresh = GuideStore.refresh(context, force = !sameChannels)
+        val guide = GuideStore.get(context)
         if (!newGuide && sameChannels && prefs.getLong(PREF_GUIDE_AT, 0) == guide.fetchedAtMs) return fresh
         writeGuide(context, ids, guide)
         prefs.edit()
@@ -152,6 +176,7 @@ object TvChannelSync {
                 put(TvContract.Channels.COLUMN_APP_LINK_COLOR, APP_LINK_COLOR)
                 put(TvContract.Channels.COLUMN_APP_LINK_INTENT_URI, MainActivity.tuneIntent(context, channel.name).toUri(Intent.URI_INTENT_SCHEME))
                 VideoFormats.saved(context, channel.name)?.let { put(TvContract.Channels.COLUMN_VIDEO_FORMAT, it) }
+                descriptions[channel.name]?.let { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) put(TvContract.Channels.COLUMN_DESCRIPTION, it) }
             }
             val id = leftover.remove(channel.name)?.also {
                 resolver.update(TvContract.buildChannelUri(it), values, null, null)

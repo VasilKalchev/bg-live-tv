@@ -33,6 +33,8 @@ data class ChannelMeta(
     val epgShare: String?,
     val iptvEpg: String?,
     val logoUrl: String?,
+    /** ID in open-epg's Dutch file, for a channel that its Bulgarian file has in another language. */
+    val openEpgNl: String? = null,
 )
 
 /**
@@ -41,11 +43,13 @@ data class ChannelMeta(
  *    source. It renamed its file and all channel IDs in 2026; its list is at open-epg.com/app/guides.php.
  *  - epgshare01.online: genres, posters and ratings for some programmes. Used to enrich the main source.
  *  - iptv-epg.org: sparse details but about 6 days ahead. Used to extend the guide past the others.
+ *  - open-epg.com's Dutch file: only for France 24, whose guide in all the Bulgarian files is the French channel's.
  * Each source is a fallback for the others: a channel takes its schedule from the first source that has it.
  */
 object EpgSources {
     private const val TAG = "EpgSources"
     private const val OPEN_EPG = "https://www.open-epg.com/files/bulgaria.xml.gz"
+    private const val OPEN_EPG_NL = "https://www.open-epg.com/files/netherlands.xml.gz"
     private const val EPG_SHARE = "https://epgshare01.online/epgshare01/epg_ripper_BG1.xml.gz"
     private const val IPTV_EPG = "https://iptv-epg.org/files/epg-bg.xml.gz"
     // 512 px wide logos drawn for dark backgrounds, from one commit so they can't change or go.
@@ -76,6 +80,9 @@ object EpgSources {
         "Kanal 3" to ChannelMeta("Kanal3.bg", null, "Kanal3.bg", "https://kanal3.org/wp-content/uploads/2022/12/cropped-K3-Logo-100x100-1-270x270.png"),
         "Eurocom" to ChannelMeta("Evrokom.bg", "Евроком.НКТВ.bg", "Eurocom.bg", "$LOGOS/bulgaria/evrokom-bg.png"),
         "DW" to ChannelMeta("DW.bg", null, "DWTV.bg", "$LOGOS/international/dw-int.png"),
+        "Code Fashion" to ChannelMeta("CodeFashionTV.bg", null, "CodeFashionTV.bg", "$LOGOS/bulgaria/code-fashion-bg.png"),
+        "Code Health" to ChannelMeta("CodeHealthTV.bg", null, "CodeHealthTV.bg", "$LOGOS/bulgaria/code-health-bg.png"),
+        "France 24" to ChannelMeta(null, null, null, "$LOGOS/international/france-24-english-int.png", openEpgNl = "France24.nl"),
     )
 
     /**
@@ -85,6 +92,7 @@ object EpgSources {
     fun fetchGuide(channelNames: Collection<String>): Map<String, List<Programme>> {
         val metas = channelNames.mapNotNull { name -> meta[name]?.let { name to it } }
         val openEpg = load(OPEN_EPG, metas.mapNotNull { it.second.openEpg })
+        val openEpgNl = load(OPEN_EPG_NL, metas.mapNotNull { it.second.openEpgNl })
         val epgShare = load(EPG_SHARE, metas.mapNotNull { it.second.epgShare })
         val iptvEpg = load(IPTV_EPG, metas.mapNotNull { it.second.iptvEpg })
 
@@ -93,6 +101,7 @@ object EpgSources {
             // In priority order: the first non-empty one is the schedule, the rest enrich and extend it.
             val lists = listOf(
                 m.openEpg?.let { openEpg[it] },
+                m.openEpgNl?.let { openEpgNl[it] },
                 m.epgShare?.let { epgShare[it] },
                 m.iptvEpg?.let { iptvEpg[it] },
             ).map { it.orEmpty().sortedBy(Programme::startMs) }

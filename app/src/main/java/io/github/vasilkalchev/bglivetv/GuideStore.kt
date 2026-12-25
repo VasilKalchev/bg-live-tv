@@ -57,15 +57,15 @@ object GuideStore {
 
     /**
      * Downloads the guide if it is due. Blocking. A channel that no source has this time keeps what
-     * it had. Returns false if the guide was due and nothing could be downloaded.
+     * it had. [force] downloads it even if it isn't due. Returns false if the guide was due and nothing could be downloaded.
      */
     @Synchronized
-    fun refresh(context: Context): Boolean {
+    fun refresh(context: Context, force: Boolean = false): Boolean {
         val old = get(context)
         val now = System.currentTimeMillis()
         val names = StreamResolver.channels.map { it.name }
         val complete = names.all { old.at(it, now) != null }
-        if (now - old.fetchedAtMs in 0 until if (complete) MAX_AGE_MS else MAX_AGE_INCOMPLETE_MS) return true
+        if (!force && now - old.fetchedAtMs in 0 until if (complete) MAX_AGE_MS else MAX_AGE_INCOMPLETE_MS) return true
         val fetched = runCatching { EpgSources.fetchGuide(names) }
             .onFailure { Log.w(TAG, "download failed", it) }.getOrDefault(emptyMap())
         if (fetched.isEmpty()) {

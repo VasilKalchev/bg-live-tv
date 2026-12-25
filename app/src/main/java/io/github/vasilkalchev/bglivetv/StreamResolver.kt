@@ -90,6 +90,22 @@ object StreamResolver {
             // dw.com/en/live-tv/channel-english (DW English, up to 1080p)
             directUrl = "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8",
         ),
+        // Both are 1080p, from cdn2.invivo.bg/<name>/embed.html.
+        Channel(
+            "Code Fashion", "", pageReferer = "https://codefashion.bg/",
+            directUrl = "https://cdn2.invivo.bg/Codefashion_5500/index.m3u8",
+        ),
+        Channel(
+            "Code Health", "", pageReferer = "https://codehealth.bg/",
+            directUrl = "https://cdn2.invivo.bg/codehealth_test/index.m3u8",
+        ),
+        Channel(
+            "France 24", "", pageReferer = "https://www.france24.com/",
+            // France 24 English. master.m3u8 is blocked (403), so pick the variants here:
+            // master_5000 is 1080p, master_2300 720p, master_900 576p, master_500 360p.
+            directUrl = "https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_5000.m3u8",
+            lowQualityUrl = "https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_500.m3u8",
+        ),
     )
 
     // BNT: <source src="//lb-ts.cdn.bg/...m3u8">. Nova: stream = "\/\/lb-ts.cdn.bg\/...m3u8" (JSON escaped).
