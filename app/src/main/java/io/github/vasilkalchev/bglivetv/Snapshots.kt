@@ -120,7 +120,7 @@ class Snapshots(private val context: Context, private val texture: TextureView, 
         visiting = channel
         visitedAt = SystemClock.elapsedRealtime()
         firstFrameAt = 0
-        val session = if (channel.dai == null) null else dai ?: DaiSession(context, adUi, { null }, {}).also { dai = it }
+        val session = if (channel.dai == null) null else dai ?: DaiSession(context, adUi) { null }.also { dai = it }
         io.execute {
             val result = runCatching { resolve(channel, session) }
             main.post {

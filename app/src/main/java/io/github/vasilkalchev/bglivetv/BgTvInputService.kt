@@ -119,8 +119,8 @@ class BgTvInputService : TvInputService() {
             addView(adUi)
             addView(subtitleView)
         }
-        private val dai = DaiSession(context, adUi, { player }, {})
-        private val adVolume = AdVolume(context) { player }
+        private val dai = DaiSession(context, adUi) { player }
+        private val adWatcher = AdWatcher(context, { player })
         private val refreshToken = Runnable { channel?.let(::refresh) }
 
         init {
@@ -151,7 +151,7 @@ class BgTvInputService : TvInputService() {
             main.removeCallbacks(refreshToken)
             notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING)
             player.stop()
-            adVolume.watch(channel)
+            adWatcher.watch(channel)
             if (channel.dai == null) dai.release()
             subtitleView.setCues(emptyList())
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -247,7 +247,7 @@ class BgTvInputService : TvInputService() {
         }
 
         override fun onSetStreamVolume(volume: Float) {
-            adVolume.normal = volume
+            adWatcher.normal = volume
         }
 
         // TV apps switch subtitles with either of these two, or both.
@@ -280,7 +280,7 @@ class BgTvInputService : TvInputService() {
             main.removeCallbacksAndMessages(null)
             io.shutdownNow()
             adIo.shutdownNow()
-            adVolume.stop()
+            adWatcher.stop()
             dai.release()
             player.release()
         }

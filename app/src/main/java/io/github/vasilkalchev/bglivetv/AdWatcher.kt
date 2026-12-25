@@ -10,7 +10,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsManifest
 
 /**
- * Turns the volume down during bTV's ad breaks and back up after them, for the app and the TV input.
+ * Finds bTV's ad breaks, for the app and the TV input. Turns the volume down during them and back up
+ * after them, and tells [onCheck] about the break that is playing, so the app can skip it.
  *
  * It looks at which segment of the playlist is playing. Google's ad events are no use here: they
  * can repeat within a break, and the "ad break" card that fills an unsold break may have none.
@@ -18,18 +19,25 @@ import androidx.media3.exoplayer.hls.HlsManifest
  * Main thread only.
  */
 @OptIn(UnstableApi::class)
-class AdVolume(private val context: Context, private val player: () -> ExoPlayer?) {
+class AdWatcher(
+    private val context: Context,
+    private val player: () -> ExoPlayer?,
+    /** Called several times a second with the ad break that is playing, or null. */
+    private val onCheck: (AdBreak?) -> Unit = {},
+) {
     private val main = Handler(Looper.getMainLooper())
     private var inAd = false
     private val check = object : Runnable {
         override fun run() {
-            val now = adIsPlaying()
+            val ad = player()?.let { breakAt(it.currentPosition) }
+            val now = ad != null
             if (now != inAd) {
                 inAd = now
                 Log.i(TAG, if (now) "ads: volume ${setting(context)}%" else "ads over: normal volume")
             }
             apply()
             main.postDelayed(this, CHECK_MS)
+            onCheck(ad)
         }
     }
 
@@ -58,15 +66,25 @@ class AdVolume(private val context: Context, private val player: () -> ExoPlayer
         if (p.volume != volume) p.volume = volume
     }
 
-    private fun adIsPlaying(): Boolean {
-        val p = player() ?: return false
-        val playlist = (p.currentManifest as? HlsManifest)?.mediaPlaylist ?: return false
-        val positionUs = p.currentPosition * 1000
-        return playlist.segments.lastOrNull { it.relativeStartTimeUs <= positionUs }?.let { isAd(it.url) } ?: false
+    /** The ad break at a player position, or null if the programme is there. */
+    fun breakAt(positionMs: Long): AdBreak? {
+        val playlist = (player()?.currentManifest as? HlsManifest)?.mediaPlaylist ?: return null
+        return findBreak(playlist.segments.map { Piece(it.relativeStartTimeUs, isAd(it.url)) }, playlist.durationUs, positionMs)
     }
 
+    /** From the first ad to the programme after the last one, in player position. */
+    data class AdBreak(
+        val startMs: Long,
+        val endMs: Long,
+        /** False while the break is still on air, so [endMs] is only where the playlist ends for now. */
+        val complete: Boolean,
+    )
+
+    /** One segment of the playlist. */
+    class Piece(val startUs: Long, val ad: Boolean)
+
     companion object {
-        private const val TAG = "AdVolume"
+        private const val TAG = "AdWatcher"
         private const val PREF = "ad_volume"
         private const val DEFAULT = 25
         private const val CHECK_MS = 200L
@@ -83,6 +101,18 @@ class AdVolume(private val context: Context, private val player: () -> ExoPlayer
 
         /** Segments that Google's ad server stitched in. The programme comes from cdn.btv.bg. */
         fun isAd(segmentUrl: String) = segmentUrl.startsWith("https://dai.google.com/")
+
+        fun findBreak(pieces: List<Piece>, durationUs: Long, positionMs: Long): AdBreak? {
+            val at = pieces.indexOfLast { it.startUs <= positionMs * 1000 }
+            if (at < 0 || !pieces[at].ad) return null
+            var first = at
+            while (first > 0 && pieces[first - 1].ad) first--
+            var next = at + 1
+            while (next < pieces.size && pieces[next].ad) next++
+            val endUs = pieces.getOrNull(next)?.startUs ?: durationUs
+            // Rounded up, so that a seek to the end can't land on the last ad again.
+            return AdBreak(pieces[first].startUs / 1000, (endUs + 999) / 1000, complete = next < pieces.size)
+        }
 
         /** Half as loud to the ear is about 10 dB less, which is 0.32 of the signal. */
         fun gain(percent: Int): Float = when (percent) {

@@ -45,7 +45,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
-import com.google.ads.interactivemedia.v3.api.AdEvent
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -97,10 +96,9 @@ class MainActivity : Activity() {
     private val refreshProgramme = Runnable { refreshProgramme() }
     private var http: DefaultHttpDataSource.Factory? = null
     private var dai: DaiSession? = null
-    private val adVolume by lazy { AdVolume(this) { player } }
+    private val adWatcher by lazy { AdWatcher(this, { player }, ::onAdCheck) }
     private var adPlaying = false
     private var skipAds = true
-    private var adBreakEndMs = C.TIME_UNSET // where the current ad break ends, in player position
     private var liveAdNoticeShown = false
     private var current = 0
     private var request = 0 // bumps on every channel load; stale results are dropped
@@ -134,7 +132,7 @@ class MainActivity : Activity() {
     }
     private val applySeek = Runnable {
         val p = player
-        if (p != null && pendingSeekMs != C.TIME_UNSET) p.seekTo(pendingSeekMs)
+        if (p != null && pendingSeekMs != C.TIME_UNSET) p.seekTo(beforeSkippedAds(p.currentPosition, pendingSeekMs))
         pendingSeekMs = C.TIME_UNSET
     }
     private val updateStats = object : Runnable {
@@ -258,7 +256,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         player = createPlayer().also { playerView.player = it }
-        dai = DaiSession(this, findViewById(R.id.ad_ui), { player }, ::onAdEvent)
+        dai = DaiSession(this, findViewById(R.id.ad_ui)) { player }
         createMediaSession()
         loadChannel(current, showBadge = true)
         applyStatsVisibility()
@@ -270,7 +268,7 @@ class MainActivity : Activity() {
         request++
         main.removeCallbacksAndMessages(null)
         stopRecorder()
-        adVolume.stop()
+        adWatcher.stop()
         dai?.release()
         dai = null
         mediaSession?.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_NONE, 0, 0f).build())
@@ -683,9 +681,8 @@ class MainActivity : Activity() {
         if (showBadge) showLogo(channel) // not when the same channel reloads
         val subs = subtitlesActive()
         lastCueAtMs = 0
-        adVolume.watch(channel)
+        adWatcher.watch(channel)
         adPlaying = false
-        adBreakEndMs = C.TIME_UNSET
         http?.setDefaultRequestProperties(
             mapOf("Referer" to channel.pageReferer, "Origin" to StreamResolver.originOf(channel.pageReferer))
         )
@@ -1091,7 +1088,7 @@ class MainActivity : Activity() {
         getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_SKIP_ADS, skipAds).apply()
     }
 
-    private fun adVolumeValue() = when (val percent = AdVolume.setting(this)) {
+    private fun adVolumeValue() = when (val percent = AdWatcher.setting(this)) {
         100 -> getString(R.string.ad_volume_normal)
         0 -> getString(R.string.ad_volume_muted)
         else -> getString(R.string.ad_volume_percent, percent)
@@ -1099,60 +1096,40 @@ class MainActivity : Activity() {
 
     /** RIGHT is louder. OK goes down step by step, then back to normal. */
     private fun changeAdVolume(direction: Int, wrap: Boolean) {
-        val steps = AdVolume.OPTIONS
-        val at = steps.indexOf(AdVolume.setting(this)).coerceAtLeast(0)
-        AdVolume.set(this, steps[if (wrap) (at + direction).mod(steps.size) else (at - direction).coerceIn(steps.indices)])
+        val steps = AdWatcher.OPTIONS
+        val at = steps.indexOf(AdWatcher.setting(this)).coerceAtLeast(0)
+        AdWatcher.set(this, steps[if (wrap) (at + direction).mod(steps.size) else (at - direction).coerceIn(steps.indices)])
     }
 
     /**
      * bTV's ads are stitched into the stream, so there is no skip button: when watching behind
      * live, jump to where the break ends instead. At the live point the ad is airing right now.
      */
-    private fun onAdEvent(ev: AdEvent) {
-        when (ev.type) {
-            AdEvent.AdEventType.AD_BREAK_STARTED -> {
-                adPlaying = true
-                adBreakEndMs = C.TIME_UNSET
-            }
-            AdEvent.AdEventType.AD_BREAK_ENDED -> {
-                adPlaying = false
-                adBreakEndMs = C.TIME_UNSET
-            }
-            AdEvent.AdEventType.STARTED -> {
-                adPlaying = true
-                val ad = ev.ad
-                val p = player
-                if (skipAds && ad != null && p != null) {
-                    val pod = ad.adPodInfo
-                    val pos = p.currentPosition
-                    // The whole break if its length is known, otherwise this ad.
-                    val endMs = if (pod.adPosition == 1 && pod.maxDuration > 0) {
-                        pos + (pod.maxDuration * 1000).toLong()
-                    } else {
-                        pos + (ad.duration * 1000).toLong()
-                    }
-                    adBreakEndMs = maxOf(adBreakEndMs.takeIf { it != C.TIME_UNSET } ?: 0L, endMs)
-                    skipAdBreak()
-                }
-            }
-            else -> {}
+    private fun onAdCheck(ad: AdWatcher.AdBreak?) {
+        if (adPlaying != (ad != null)) {
+            adPlaying = ad != null
+            if (bar.isOpen) bar.show(barState())
         }
-        if (bar.isOpen) bar.show(barState())
-    }
-
-    private fun skipAdBreak() {
         val p = player ?: return
+        if (ad == null || !skipAds || !p.playWhenReady || pendingSeekMs != C.TIME_UNSET) return
         val pos = livePosition() ?: return
-        val target = adBreakEndMs + 500
-        if (target <= pos.liveMs - 1_000) {
-            p.seekTo(target)
-            adPlaying = false
-            showMessage(getString(R.string.ads_skipped, clock(target - pos.positionMs)))
-        } else if (target - pos.positionMs > 3_000 && !liveAdNoticeShown) {
+        val left = ad.endMs - pos.positionMs
+        if (ad.complete && ad.endMs <= pos.liveMs - 1_000) {
+            if (left < 1_000) return // over before a jump would be
+            Log.i(TAG, "skipping $left ms of ads")
+            p.seekTo(ad.endMs)
+            showMessage(getString(R.string.ads_skipped, clock(left)))
+        } else if (left > 3_000 && !liveAdNoticeShown) {
             // Not enough video after the ads yet: they are airing now.
             liveAdNoticeShown = true
             showMessage(getString(R.string.ads_live))
         }
+    }
+
+    /** Rewinding into a break that gets skipped would only bounce back, so go to just before it. */
+    private fun beforeSkippedAds(fromMs: Long, toMs: Long): Long {
+        val ad = (if (skipAds && toMs < fromMs) adWatcher.breakAt(toMs) else null) ?: return toMs
+        return if (ad.complete && fromMs >= ad.endMs) (ad.startMs - BEFORE_ADS_MS).coerceAtLeast(0) else toMs
     }
 
     // ---- Remote control help ----
@@ -1505,6 +1482,7 @@ class MainActivity : Activity() {
         private const val REMINDER_MS = 60_000L
         private const val REMINDER_GRACE_MS = 800L
         private const val PREF_SKIP_ADS = "skip_ads"
+        private const val BEFORE_ADS_MS = 10_000L
         private const val DEFAULT_BUFFER_MINUTES = 30
         private val BUFFER_OPTIONS = listOf(5, 10, 15, 20, 30, 45, 60, 90, 120, 180)
         private const val MIN_SPEED = 0.25f

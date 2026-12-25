@@ -45,8 +45,6 @@ class DaiSession(
     private val context: Context,
     private val adUi: ViewGroup,
     private val player: () -> ExoPlayer?,
-    /** Ad break started/ended, and each ad as it starts (for skipping). Main thread. */
-    private val onAdEvent: (AdEvent) -> Unit,
 ) : VideoStreamPlayer {
 
     private val main = Handler(Looper.getMainLooper())
@@ -97,7 +95,6 @@ class DaiSession(
                             "pod=${pod?.adPosition}/${pod?.totalAds} podMax=${pod?.maxDuration} offset=${pod?.timeOffset}"
                     )
                 }
-                onAdEvent(ev)
             }
             m.init()
         }
