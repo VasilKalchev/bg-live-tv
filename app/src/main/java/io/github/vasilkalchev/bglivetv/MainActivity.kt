@@ -716,6 +716,7 @@ class MainActivity : Activity() {
         if (timeshiftEnabled && channel.dai == null) {
             recorder = TimeshiftRecorder(
                 channel.name, resolve, channel.pageReferer, File(timeshiftRoot(), id.toString()), bufferMinutes * 60_000L,
+                startMs = if (subs) StreamResolver.SUBTITLED_LIVE_OFFSET_MS else 0L,
                 onReady = { file -> main.post { if (id == request) playTimeshift(file) } },
                 onStatus = { error -> main.post { if (id == request) showError(error) } },
             ).also { it.start() }
@@ -776,7 +777,9 @@ class MainActivity : Activity() {
         .setMimeType(MimeTypes.APPLICATION_M3U8)
         // Never speed up or slow down on its own to chase the live edge.
         .setLiveConfiguration(
-            MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build()
+            MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f)
+                .setTargetOffsetMs(if (subtitlesActive()) StreamResolver.SUBTITLED_LIVE_OFFSET_MS else C.TIME_UNSET)
+                .build()
         )
         .build()
 

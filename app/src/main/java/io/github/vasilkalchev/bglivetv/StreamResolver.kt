@@ -32,6 +32,11 @@ data class Stream(val url: String, val expiresAtMs: Long)
 object StreamResolver {
     const val REFERER = "https://tv.bnt.bg/"
     const val ORIGIN = "https://tv.bnt.bg"
+    /**
+     * How far behind the live point to play BNT's subtitled feed. It gets nothing new for up to 22
+     * seconds and then several segments at once, so the player's usual 24 seconds run out.
+     */
+    const val SUBTITLED_LIVE_OFFSET_MS = 40_000L
     const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 

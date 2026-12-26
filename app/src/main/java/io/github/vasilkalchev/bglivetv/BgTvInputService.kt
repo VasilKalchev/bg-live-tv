@@ -202,7 +202,12 @@ class BgTvInputService : TvInputService() {
         private fun play(channel: Channel, stream: Stream) {
             // A prefetched variant playlist saves loading the master playlist first.
             val url = StreamCache.cachedVariant(stream)?.takeIf { it.standalone }?.url ?: stream.url
-            player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+            val item = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
+            if (subtitlesActive(channel)) item.setLiveConfiguration(
+                MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f)
+                    .setTargetOffsetMs(StreamResolver.SUBTITLED_LIVE_OFFSET_MS).build()
+            )
+            player.setMediaItem(item.build())
             player.prepare()
             StreamCache.refreshDelayMs(channel, stream)?.let { main.postDelayed(refreshToken, it) }
         }

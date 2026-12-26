@@ -24,6 +24,8 @@ class TimeshiftRecorder(
     private val referer: String,
     private val dir: File,
     maxDurationMs: Long,
+    /** How much of the video that is already in the playlist to start with, at least [START_SEGMENTS]. */
+    private val startMs: Long,
     private val onReady: (File) -> Unit,
     /** The error after repeated failures, null once it records again. */
     private val onStatus: (Exception?) -> Unit,
@@ -94,7 +96,7 @@ class TimeshiftRecorder(
                     }
                     // Some playlists (bTV) list minutes or hours of video: start near the live point,
                     // and skip ahead instead of falling further behind.
-                    val firstWanted = list.mediaSequence + list.entries.size - START_SEGMENTS
+                    val firstWanted = list.mediaSequence + startIndex(list.entries.map { it.first }, startMs)
                     if (lastSeq < firstWanted - 1) {
                         if (lastSeq >= 0) gap = true
                         lastSeq = firstWanted - 1
@@ -112,15 +114,19 @@ class TimeshiftRecorder(
                         segments.addLast(Segment(nextIndex++, durationMs, file, bytes, gap && segments.isNotEmpty()))
                         gap = false
                         lastSeq = seq
+                        // The first segments are enough to start with, the rest can follow while they play.
+                        if (segments.size >= 2) {
+                            writePlaylist()
+                            if (!ready) {
+                                ready = true
+                                onReady(playlist)
+                            }
+                        }
                     }
                     prune()
                     writePlaylist()
                     if (failures > 0) onStatus(null)
                     failures = 0
-                    if (!ready && segments.size >= 2) {
-                        ready = true
-                        onReady(playlist)
-                    }
                     Thread.sleep(targetDurationS * 1000L / 3)
                 } catch (e: InterruptedException) {
                     throw e
@@ -209,5 +215,13 @@ class TimeshiftRecorder(
         private const val MIN_SEGMENTS = 3
         private const val START_SEGMENTS = 3
         private const val MIN_FREE_BYTES = 300L * 1024 * 1024
+
+        /** The first segment to record: the last [START_SEGMENTS], or more if those are shorter than [startMs]. */
+        internal fun startIndex(durationsMs: List<Long>, startMs: Long): Int {
+            var first = durationsMs.size
+            var total = 0L
+            while (first > 0 && (durationsMs.size - first < START_SEGMENTS || total < startMs)) total += durationsMs[--first]
+            return first
+        }
     }
 }
