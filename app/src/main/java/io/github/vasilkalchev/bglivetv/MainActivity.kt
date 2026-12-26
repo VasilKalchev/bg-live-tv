@@ -22,6 +22,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -455,7 +456,10 @@ class MainActivity : Activity() {
     /** A paused picture may stay for as long as the recording lasts, then the TV can start its screen saver. */
     private fun keepScreenOn() {
         val keep = player?.playWhenReady != false || recorder != null
-        if (playerView.keepScreenOn != keep) playerView.keepScreenOn = keep
+        // Set on the window itself: the same setting on the player view didn't reach the window on a TCL TV.
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val kept = window.attributes.flags and flag != 0
+        if (kept != keep) window.setFlags(if (keep) flag else 0, flag)
     }
 
     // ---- The panel: channels, settings, order ----
