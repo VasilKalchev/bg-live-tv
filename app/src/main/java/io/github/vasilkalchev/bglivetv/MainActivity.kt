@@ -108,6 +108,7 @@ class MainActivity : Activity() {
     private var prefetchedFor = 0 // the [request] whose neighbours were prefetched
 
     private var pendingSeekMs = C.TIME_UNSET
+    private var leftLive = false // the viewer paused or rewound, and didn't go back to live
     private var okOpenedControls = false // until that press ends
     /** The button of the controls that opened the panel or the guide, to go back to. */
     private var openedFrom: Int? = null
@@ -386,7 +387,9 @@ class MainActivity : Activity() {
         val paused = p?.playWhenReady == false
         val now = System.currentTimeMillis()
         val behindMs = if (pos == null) 0 else (pos.liveMs - if (seeking) pendingSeekMs else pos.positionMs).coerceAtLeast(0)
-        val behind = behindMs >= BarTimeline.LIVE_MS
+        val behind = BarTimeline.isBehind(
+            behindMs, leftLive, if (subtitlesActive() && !seeking && !paused) StreamResolver.SUBTITLED_LIVE_JUMP_MS else 0,
+        )
         val guide = GuideStore.loaded ?: Guide.EMPTY
         val on = guide.at(channel.name, now - behindMs)
         val status = listOfNotNull(
@@ -396,14 +399,20 @@ class MainActivity : Activity() {
             getString(R.string.status_ad).takeIf { adPlaying },
             getString(R.string.badge_subtitles).takeIf { subtitlesActive() },
         )
+        // The recording is on the TV already, whatever the player has read of it.
+        val bufferedMs = if (pos == null) 0 else if (recorder != null) pos.newestMs else pos.bufferedMs
         return PlayerBar.State(
             channel = channel.name,
             status = status.joinToString("  ·  "),
+            buffered = pos?.let { getString(R.string.status_buffered, clock((bufferedMs - it.liveMs + behindMs).coerceAtLeast(0))) },
             title = on?.title ?: getString(R.string.loading).takeIf { pos == null && GuideStore.loaded == null } ?: channel.name,
             next = guide.next(channel.name, now),
             timeline = when {
-                pos != null -> BarTimeline.of(now, on, behindMs, pos.liveMs, scrubbing = seeking || paused)
-                on != null -> BarTimeline.of(now, on, 0, 0, scrubbing = false)
+                pos != null -> BarTimeline.of(
+                    now, on, pos.liveMs - behindMs,
+                    bufferedMs, pos.newestMs, atLive = !behind && !seeking && !paused,
+                )
+                on != null -> BarTimeline.of(now, on, 0, 0, 0, atLive = true)
                 else -> null
             },
             behind = if (behind) "−" + clock(behindMs) else null,
@@ -612,6 +621,7 @@ class MainActivity : Activity() {
 
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                         updateMediaSession()
+                        if (playWhenReady && (livePosition()?.behindMs ?: 0) >= BarTimeline.LIVE_MS) leftLive = true
                         // A new channel starts to play by itself: its name matters more then.
                         if (!playWhenReady || bar.isOpen && bar.mode != PlayerBar.Mode.CHANNEL) showSeekBar()
                     }
@@ -643,9 +653,11 @@ class MainActivity : Activity() {
             if (recorder != null) {
                 // Paused or rewound past the start of the buffer: continue from the oldest point.
                 p.seekTo(OLDEST_MARGIN_MS)
+                leftLive = true
                 showMessage(getString(R.string.not_saved))
             } else {
                 p.seekToDefaultPosition()
+                leftLive = false
                 val channel = channels[current]
                 // bTV has its own buffer, so the setting makes no difference there.
                 val canHelp = !timeshiftEnabled && channel.dai == null
@@ -673,6 +685,7 @@ class MainActivity : Activity() {
         main.removeCallbacks(retry)
         main.removeCallbacks(applySeek)
         pendingSeekMs = C.TIME_UNSET
+        leftLive = false
         if (showBadge) {
             showChannelBar()
             showError(null) // it was about the previous channel
@@ -834,7 +847,7 @@ class MainActivity : Activity() {
 
     // ---- Pause, seek, speed ----
 
-    private class LivePosition(val positionMs: Long, val liveMs: Long, val bufferedMs: Long) {
+    private class LivePosition(val positionMs: Long, val liveMs: Long, val bufferedMs: Long, val newestMs: Long) {
         val behindMs get() = (liveMs - positionMs).coerceAtLeast(0)
     }
 
@@ -845,7 +858,7 @@ class MainActivity : Activity() {
         if (timeline.isEmpty) return null
         val window = timeline.getWindow(p.currentMediaItemIndex, Timeline.Window())
         if (window.durationMs == C.TIME_UNSET) return null
-        return LivePosition(p.currentPosition, window.defaultPositionMs, p.bufferedPosition)
+        return LivePosition(p.currentPosition, window.defaultPositionMs, p.bufferedPosition, window.durationMs)
     }
 
     // ---- Media session ----
@@ -864,7 +877,10 @@ class MainActivity : Activity() {
                 override fun onFastForward() = seekBy(30_000)
                 override fun onRewind() = seekBy(-30_000)
                 override fun onStop() { player?.pause() }
-                override fun onSeekTo(pos: Long) { player?.seekTo(pos) }
+                override fun onSeekTo(pos: Long) {
+                    livePosition()?.let { leftLive = it.liveMs - pos >= BarTimeline.LIVE_MS }
+                    player?.seekTo(pos)
+                }
                 override fun onSkipToQueueItem(id: Long) {
                     if (id in channels.indices) loadChannel(id.toInt(), showBadge = true)
                 }
@@ -957,6 +973,8 @@ class MainActivity : Activity() {
         val pos = livePosition() ?: return
         val base = if (pendingSeekMs != C.TIME_UNSET) pendingSeekMs else pos.positionMs
         pendingSeekMs = (base + deltaMs).coerceIn(0, pos.liveMs)
+        // Any rewind counts: on a jumping live point it can end up close to live.
+        leftLive = deltaMs < 0 || pos.liveMs - pendingSeekMs >= BarTimeline.LIVE_MS
         main.removeCallbacks(applySeek)
         main.postDelayed(applySeek, 700)
         showSeekBar()
@@ -966,6 +984,7 @@ class MainActivity : Activity() {
         val p = player ?: return
         main.removeCallbacks(applySeek)
         pendingSeekMs = C.TIME_UNSET
+        leftLive = false
         p.seekToDefaultPosition()
         p.play()
         showSeekBar()
@@ -984,6 +1003,7 @@ class MainActivity : Activity() {
         if (speed <= 1f || player?.isPlaying != true || pendingSeekMs != C.TIME_UNSET) return
         val pos = livePosition() ?: return
         if (pos.behindMs < 1_000) {
+            leftLive = false
             setSpeed(1f)
             showMessage(getString(R.string.caught_up))
         }
@@ -1193,7 +1213,11 @@ class MainActivity : Activity() {
         val controls = bar.controlsOpen
         statsView.alpha = if (controls) 0f else 1f // it would show through them
         loadingScreen.setPadding(
-            0, 0, if (helpOpen) help.layoutParams.width + dp(32) else 0, if (controls) resources.displayMetrics.heightPixels * 3 / 5 else 0,
+            0, 0, if (helpOpen) help.layoutParams.width + dp(32) else 0, when {
+                !controls -> 0
+                bar.cardsOpen -> resources.displayMetrics.heightPixels * 3 / 5
+                else -> resources.displayMetrics.heightPixels * 2 / 5
+            },
         )
         // No room for both, and the controls name the channel.
         val height = if (controls) 0 else dp(135)

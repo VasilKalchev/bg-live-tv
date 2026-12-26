@@ -18,7 +18,7 @@ import android.widget.TextView
  *
  * - [Mode.CHANNEL]: which channel and programme this is, after a change of channel.
  * - [Mode.SEEK]: how far behind live, while seeking or paused.
- * - [Mode.CONTROLS]: the same with buttons and the other channels, on OK.
+ * - [Mode.CONTROLS]: the same with buttons, on OK. DOWN adds the other channels below them.
  */
 class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
 
@@ -28,6 +28,7 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
     class State(
         val channel: String,
         val status: String, // over the title, such as the channel and "Paused"
+        val buffered: String?, // how much can play without the channel, null while nothing plays yet
         val title: String,
         val next: Programme?,
         val timeline: BarTimeline?, // null while nothing plays yet
@@ -47,7 +48,7 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         fun toggleSubtitles()
         fun openSettings()
         fun tune(channel: Channel)
-        /** The channels whose cards are in view, the focused one first. */
+        /** The channels whose cards are in view, the focused one first. None when the cards close. */
         fun cardsInView(channels: List<Channel>)
     }
 
@@ -58,11 +59,13 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         private set
     val isOpen get() = visibility == VISIBLE && !closing
     val controlsOpen get() = isOpen && mode == Mode.CONTROLS
+    val cardsOpen get() = controlsOpen && cardScroll.visibility == VISIBLE
 
     private var closing = false
     private var channels: List<Channel> = emptyList()
     private var picture: (String) -> android.graphics.Bitmap? = { null }
 
+    private val content: View
     private val logo: ImageView
     private val status: TextView
     private val title: TextView
@@ -86,6 +89,7 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
 
     init {
         LayoutInflater.from(context).inflate(R.layout.player_bar, this, true)
+        content = findViewById(R.id.bar_content)
         logo = findViewById(R.id.bar_logo)
         status = findViewById(R.id.bar_status)
         title = findViewById(R.id.bar_title)
@@ -130,7 +134,7 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         this.mode = mode
         val controls = if (mode == Mode.CONTROLS) VISIBLE else GONE
         buttonRow.visibility = controls
-        cardScroll.visibility = controls
+        if (mode != Mode.CONTROLS || buttonsAppear) hideCards()
         hint.visibility = if (mode == Mode.SEEK) VISIBLE else GONE
         logo.visibility = if (mode == Mode.CHANNEL) VISIBLE else GONE
         timeline.knob = mode != Mode.CHANNEL
@@ -146,13 +150,12 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         visibility = VISIBLE
         animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(EASE_OUT).withEndAction(null)
         if (buttonsAppear && resume) {
-            (focusAtClose?.takeIf { it.visibility == VISIBLE } ?: pause).requestFocus()
-            reportCards()
+            val last = focusAtClose?.takeIf { it.visibility == VISIBLE } ?: pause
+            if (cards.indexOfChild(last) >= 0) openCards() else last.requestFocus()
         } else if (buttonsAppear) {
             lastCard = 0
             cardScroll.scrollTo(0, 0)
             (focus?.let { findViewById<View>(it) }?.takeIf { it.visibility == VISIBLE } ?: pause).requestFocus()
-            reportCards()
         }
         onChange()
     }
@@ -170,7 +173,9 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
     }
 
     fun show(s: State) {
-        status.setTextIfNew(s.status)
+        // As text too: on a long programme it is too short to see on the timeline.
+        val buffered = s.buffered.takeIf { mode != Mode.CHANNEL }
+        status.setTextIfNew(listOfNotNull(s.status, buffered).joinToString("  ·  "))
         title.setTextIfNew(s.title)
         title.visibility = if (s.title.isEmpty()) GONE else VISIBLE
         behind.setTextIfNew(s.behind.orEmpty())
@@ -186,15 +191,9 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         )
         sideText.setTextIfNew(next?.title.orEmpty())
         val t = s.timeline
-        timeline.set(t?.played ?: 0f, t?.aired ?: 0f)
+        timeline.set(t)
         start.setTextIfNew(if (t == null || t.endMs - t.startMs < 1_000) "" else GuideTimes.clock(t.startMs))
-        end.setTextIfNew(
-            when {
-                t == null -> ""
-                t.endsWithProgramme -> GuideTimes.clock(t.endMs)
-                else -> context.getString(R.string.live)
-            }
-        )
+        end.setTextIfNew(if (t == null) "" else GuideTimes.clock(t.endMs))
         hint.setTextIfNew(s.hint)
         if (logo.tag != s.channel) {
             logo.tag = s.channel
@@ -246,6 +245,35 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
     private fun showPicture(card: View, channel: Channel) =
         showChannelPicture(card.findViewById(R.id.picture), card.findViewById(R.id.logo), channel.name, picture(channel.name))
 
+    /** Moves the focus to the last card. The bar slides up to make room for the cards. */
+    private fun openCards() {
+        val card = cards.getChildAt(lastCard.coerceIn(0, (cards.childCount - 1).coerceAtLeast(0))) ?: return
+        val opening = cardScroll.visibility != VISIBLE
+        cardScroll.visibility = VISIBLE
+        card.requestFocus()
+        if (!opening) return
+        cardScroll.measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        content.translationY = cardScroll.measuredHeight.toFloat()
+        content.animate().translationY(0f).setDuration(200).setInterpolator(EASE_OUT)
+        onChange()
+    }
+
+    /** Back to the buttons. */
+    private fun closeCards() {
+        (lastButton.takeIf { it.visibility == VISIBLE } ?: pause).requestFocus()
+        hideCards()
+        actions.cardsInView(emptyList())
+        onChange()
+    }
+
+    private fun hideCards() {
+        content.animate().cancel()
+        content.translationY = 0f
+        cardScroll.visibility = GONE
+    }
+
     private fun onCardFocus(index: Int) {
         lastCard = index
         val card = cards.getChildAt(index)
@@ -269,12 +297,12 @@ class PlayerBar(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         val card = cards.indexOfChild(focus)
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> when {
-                card >= 0 -> lastButton.takeIf { it.visibility == VISIBLE }.let { it ?: pause }.requestFocus()
+                card >= 0 -> closeCards()
                 focus !== timeline -> timeline.requestFocus()
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> when {
                 focus === timeline -> lastButton.takeIf { it.visibility == VISIBLE }.let { it ?: pause }.requestFocus()
-                card < 0 -> cards.getChildAt(lastCard.coerceIn(0, (cards.childCount - 1).coerceAtLeast(0)))?.requestFocus()
+                card < 0 -> openCards()
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1

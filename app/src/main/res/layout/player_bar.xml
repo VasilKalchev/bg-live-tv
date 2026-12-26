@@ -1,6 +1,7 @@
 <!-- The channel that is playing, in three sizes; see PlayerBar. -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
     <LinearLayout
+        android:id="@+id/bar_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bar_bg"
@@ -8,7 +9,7 @@
         android:layout_gravity="bottom"
         android:orientation="vertical"
         android:paddingBottom="27dp"
-        android:paddingTop="88dp">
+        android:paddingTop="52dp">
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -88,14 +89,14 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="bottom"
             android:layout_marginHorizontal="48dp"
-            android:layout_marginTop="6dp"
             android:orientation="horizontal">
             <TextView
                 android:id="@+id/bar_start"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="3dp"
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/text_secondary"
                 android:textSize="15sp" />
@@ -103,7 +104,7 @@
             <io.github.vasilkalchev.bglivetv.TimelineView
                 android:id="@+id/bar_timeline"
                 android:layout_width="0dp"
-                android:layout_height="26dp"
+                android:layout_height="42dp"
                 android:contentDescription="@string/timeline"
                 android:defaultFocusHighlightEnabled="false"
                 android:layout_marginHorizontal="4dp"
@@ -113,6 +114,7 @@
                 android:id="@+id/bar_end"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="3dp"
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/text_secondary"
                 android:textSize="15sp" />

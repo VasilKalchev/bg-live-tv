@@ -37,6 +37,9 @@ object StreamResolver {
      * seconds and then several segments at once, so the player's usual 24 seconds run out.
      */
     const val SUBTITLED_LIVE_OFFSET_MS = 40_000L
+
+    /** Those segments also move its live point ahead by this much at most, away from a viewer who did nothing. */
+    const val SUBTITLED_LIVE_JUMP_MS = 30_000L
     const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 

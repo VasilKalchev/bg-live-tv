@@ -1,7 +1,7 @@
 <!-- Clear at the top, then dark enough for grey text over the channels' own captions. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:height="96dp"
+        android:height="60dp"
         android:gravity="top">
         <shape>
             <gradient
@@ -10,7 +10,7 @@
                 android:startColor="@color/panel_clear" />
         </shape>
     </item>
-    <item android:top="96dp">
+    <item android:top="60dp">
         <shape>
             <solid android:color="@color/panel" />
         </shape>

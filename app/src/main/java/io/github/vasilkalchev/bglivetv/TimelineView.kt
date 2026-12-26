@@ -4,11 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 
 /**
- * How far something is. A plain line in lists; with [large] the bar over the video, which has a
- * [knob] where playback is. That gets a ring with the focus, because LEFT and RIGHT seek then.
+ * How far something is. A plain line in lists; with [large] the bar over the video, which also shows
+ * what is saved and where live is, and has a [knob] where playback is. The knob gets a ring with the
+ * focus, because LEFT and RIGHT seek then.
  */
 class TimelineView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
@@ -19,18 +21,33 @@ class TimelineView(context: Context, attrs: AttributeSet?) : View(context, attrs
             field = value
         }
     private var played = 0f
-    private var aired = 0f
+    private var savedFrom = 0f
+    private var savedTo = 0f
+    private var live: Float? = null
 
     private val density = resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.track) }
-    private val airedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.track_aired) }
-    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.text) }
-    private val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.accent) }
+    private fun paint(colorId: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(colorId) }
+    private val track = paint(R.color.track)
+    private val saved = paint(R.color.track_saved)
+    private val missed = paint(R.color.track_missed)
+    private val white = paint(R.color.text)
+    private val accent = paint(R.color.accent)
+    private val label = paint(R.color.text).apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
+        textAlign = Paint.Align.CENTER
+    }
+    private val liveText = context.getString(R.string.live)
 
-    fun set(played: Float, aired: Float = played) {
-        if (played == this.played && aired == this.aired) return
+    fun set(played: Float) = set(played, 0f, 0f, null)
+
+    fun set(t: BarTimeline?) = if (t == null) set(0f) else set(t.played, t.savedFrom, t.savedTo, t.live)
+
+    private fun set(played: Float, savedFrom: Float, savedTo: Float, live: Float?) {
+        if (played == this.played && savedFrom == this.savedFrom && savedTo == this.savedTo && live == this.live) return
         this.played = played
-        this.aired = aired
+        this.savedFrom = savedFrom
+        this.savedTo = savedTo
+        this.live = live
         invalidate()
     }
 
@@ -40,29 +57,39 @@ class TimelineView(context: Context, attrs: AttributeSet?) : View(context, attrs
     }
 
     override fun onDraw(canvas: Canvas) {
-        val h = when {
-            !large -> height.toFloat()
-            isFocused -> 8 * density
-            else -> 6 * density
+        if (large) drawLarge(canvas) else {
+            val h = height.toFloat()
+            canvas.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2, h / 2, track)
+            if (played > 0f) canvas.drawRoundRect(0f, 0f, (width * played).coerceAtLeast(h), h, h / 2, h / 2, white)
         }
-        // The knob stays inside the view at both ends.
-        val inset = if (large) KNOB_FOCUSED_DP * density else 0f
-        val left = paddingLeft + inset
-        val w = width - paddingRight - inset - left
-        val top = (height - h) / 2
-        fun line(to: Float, paint: Paint) {
-            if (to > 0f) canvas.drawRoundRect(left, top, left + (w * to).coerceAtLeast(h), top + h, h / 2, h / 2, paint)
+    }
+
+    private fun drawLarge(canvas: Canvas) {
+        val h = (if (isFocused) 8 else 6) * density
+        // The knob stays inside the view at both ends. Above the line is room for the "Live" label.
+        val left = KNOB_FOCUSED_DP * density
+        val w = width - 2 * left
+        val y = height - 13 * density
+        fun line(from: Float, to: Float, paint: Paint) {
+            if (to > from) canvas.drawRect(left + w * from, y - h / 2, left + w * to, y + h / 2, paint)
         }
-        line(1f, track)
-        if (aired > played) line(aired, airedPaint)
-        line(played, if (large) accent else white)
+        line(0f, 1f, track)
+        line(0f, minOf(played, savedFrom), missed)
+        line(savedFrom, played, accent)
+        line(maxOf(played, savedFrom), savedTo, saved)
+        live?.let {
+            val x = left + w * it
+            val half = label.measureText(liveText) / 2
+            canvas.drawRect(x - density, y - 13 * density, x + density, y + h / 2, white)
+            canvas.drawText(liveText, x.coerceIn(half, maxOf(half, width - half)), y - 15 * density, label)
+        }
         if (!knob) return
         val x = left + w * played
         if (isFocused) {
-            canvas.drawCircle(x, height / 2f, KNOB_FOCUSED_DP * density, white)
-            canvas.drawCircle(x, height / 2f, 7 * density, accent)
+            canvas.drawCircle(x, y, KNOB_FOCUSED_DP * density, white)
+            canvas.drawCircle(x, y, 7 * density, accent)
         } else {
-            canvas.drawCircle(x, height / 2f, 7 * density, white)
+            canvas.drawCircle(x, y, 7 * density, white)
         }
     }
 

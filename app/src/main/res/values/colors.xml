@@ -6,7 +6,8 @@
     <color name="panel">#F0101010</color> <!-- over video, hides the channels' own captions -->
     <color name="panel_clear">#00101010</color>
     <color name="track">#4DFFFFFF</color>
-    <color name="track_aired">#99FFFFFF</color>
+    <color name="track_saved">#B3FFFFFF</color>
+    <color name="track_missed">#80E53935</color> <!-- on air before what is saved -->
     <color name="surface">#FF1A1A1A</color>
     <!-- The guide lies over the video: dark enough for the grey text over a white picture. -->
     <color name="guide_scrim">#DE101010</color>

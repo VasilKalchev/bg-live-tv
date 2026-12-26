@@ -10,6 +10,7 @@
     <string name="live">На живо</string>
     <string name="loading">Зарежда се…</string>
     <string name="status_paused">Пауза</string>
+    <string name="status_buffered">%1$s в буфера</string>
     <string name="status_speed">%1$.2fx</string>
     <string name="status_ad">Реклама</string>
 
