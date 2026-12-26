@@ -578,7 +578,7 @@ class MainActivity : Activity() {
             )
         }
         val bandwidthMeter = DefaultBandwidthMeter.getSingletonInstance(this)
-        return ExoPlayer.Builder(this)
+        return ExoPlayer.Builder(this, AppRenderersFactory(this))
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .setTrackSelector(trackSelector)
             .setBandwidthMeter(bandwidthMeter)

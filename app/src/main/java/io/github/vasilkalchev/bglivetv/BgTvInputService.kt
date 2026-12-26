@@ -44,7 +44,7 @@ class BgTvInputService : TvInputService() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(15_000)
-        private val player: ExoPlayer = ExoPlayer.Builder(context)
+        private val player: ExoPlayer = ExoPlayer.Builder(context, AppRenderersFactory(context))
             .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
             .setTrackSelector(
                 DefaultTrackSelector(context).apply {
