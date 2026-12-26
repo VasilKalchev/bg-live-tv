@@ -276,8 +276,10 @@ class MainActivity : Activity() {
         mediaSession?.release()
         mediaSession = null
         playerView.player = null
-        player?.release()
+        // Forgotten before its release, which can time out and report an error: see handlePlayerError.
+        val released = player
         player = null
+        released?.release()
         stats = null
         pendingSeekMs = C.TIME_UNSET
         bar.close()
@@ -633,6 +635,8 @@ class MainActivity : Activity() {
     }
 
     private fun handlePlayerError(p: ExoPlayer, error: PlaybackException) {
+        // A retry for a player that is being released would run after the activity is gone.
+        if (p !== player) return
         val fellBehind = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ||
             (recorder != null && error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)
         if (fellBehind) {
