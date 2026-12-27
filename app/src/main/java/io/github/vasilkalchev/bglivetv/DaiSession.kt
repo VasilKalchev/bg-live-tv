@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Metadata
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
@@ -91,7 +92,7 @@ class DaiSession(
                     val ad = ev.ad
                     val pod = ad?.adPodInfo
                     Log.i(
-                        TAG, "${ev.type} pos=${player()?.currentPosition} ad=${ad?.adId} dur=${ad?.duration} " +
+                        TAG, "${ev.type} pos=${player()?.currentPosition} clock=${player()?.let(::clockMs)} ad=${ad?.adId} dur=${ad?.duration} " +
                             "pod=${pod?.adPosition}/${pod?.totalAds} podMax=${pod?.maxDuration} offset=${pod?.timeOffset}"
                     )
                 }
@@ -149,12 +150,29 @@ class DaiSession(
     override fun getContentProgress(): VideoProgressUpdate {
         val p = player() ?: return VideoProgressUpdate.VIDEO_TIME_NOT_READY
         val duration = p.duration.takeIf { it != C.TIME_UNSET } ?: return VideoProgressUpdate.VIDEO_TIME_NOT_READY
-        return VideoProgressUpdate(p.currentPosition, duration)
+        return VideoProgressUpdate(clockMs(p) ?: return VideoProgressUpdate.VIDEO_TIME_NOT_READY, duration)
+    }
+
+    /** The playback position for the SDK, or null while nothing is loaded. */
+    private fun clockMs(p: ExoPlayer): Long? {
+        val timeline = p.currentTimeline
+        if (timeline.isEmpty) return null
+        val window = timeline.getWindow(p.currentMediaItemIndex, Timeline.Window())
+        val period = timeline.getPeriod(p.currentPeriodIndex, Timeline.Period())
+        return steadyPosition(p.currentPosition, window.windowStartTimeMs, period.positionInWindowMs)
     }
 
     override fun getVolume(): Int = ((player()?.volume ?: 1f) * 100).toInt()
 
     companion object {
         private const val TAG = "DaiSession"
+
+        /**
+         * The player counts from the oldest video still available, so its position jumps back whenever
+         * old video drops off. The SDK takes such a jump for the end of the ad break. This adds what
+         * dropped off: the window's start as clock time, or relative to the period if that is unknown.
+         */
+        fun steadyPosition(positionMs: Long, windowStartMs: Long, periodInWindowMs: Long): Long =
+            if (windowStartMs != C.TIME_UNSET) positionMs + windowStartMs else positionMs - periodInWindowMs
     }
 }
