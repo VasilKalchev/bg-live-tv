@@ -1,6 +1,6 @@
 # Testing
 
-## Unit tests
+## Running the unit tests
 
 ```sh
 ./gradlew testDebugUnitTest
@@ -10,7 +10,7 @@ They use JUnit 4 and run on the computer, without the network. They cover channe
 recorder's starting point, bTV's ad breaks and passes, repeated audio frames, guide merging and times, and the timeline.
 There are no automated tests for screens or playback.
 
-## On a device
+## Testing on a device
 
 The devices that were tested are listed in the [README](../README.md#tested-on). When you test on another device, or a new
 version on a listed one, update that table: device, Android version, app version, and what you tried.

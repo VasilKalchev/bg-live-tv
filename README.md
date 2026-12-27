@@ -3,7 +3,7 @@
 An Android TV app that plays free Bulgarian channels from the broadcasters' own web streams, in one place and with one
 remote. Without it, each channel lives on its own website.
 
-![The controls: programme, timeline, Pause, Channels, Guide, Subtitles and Settings](docs/screenshots/controls.png)
+![The controls: programme, timeline, Pause, Channels, Guide, Subtitles and Settings](docs/screenshots/controls.jpg)
 
 - 20 channels, among them BNT 1 to 4, bTV, Nova, Bulgaria ON AIR and Euronews Bulgaria. DW and France 24 are hidden
   until you show them.
@@ -15,14 +15,13 @@ remote. Without it, each channel lives on its own website.
 
 | Channels | Guide |
 | --- | --- |
-| ![The channel list with what is on now](docs/screenshots/channels.png) | ![The guide: every channel, and one channel's programmes](docs/screenshots/guide.png) |
+| ![The channel list with what is on now](docs/screenshots/channels.jpg) | ![The guide: every channel, and one channel's programmes](docs/screenshots/guide.jpg) |
 
 | Settings | Arrange or hide channels |
 | --- | --- |
-| ![The settings](docs/screenshots/settings.png) | ![The channel order, with DW and France 24 hidden](docs/screenshots/arrange.png) |
+| ![The settings](docs/screenshots/settings.jpg) | ![The channel order, with DW and France 24 hidden](docs/screenshots/arrange.jpg) |
 
-The app is in Bulgarian at first. English is in the settings, under "Език (Language)". The video is black in these
-pictures because the TV leaves it out of screenshots.
+The app starts in Bulgarian. To switch to English, open "Настройки" and change "Език (Language)".
 
 ## Known problems
 
@@ -39,28 +38,34 @@ pictures because the TV leaves it out of screenshots.
 | Device | Android | App | What was tested |
 | --- | --- | --- | --- |
 | TCL C635 (Google TV) | 11 | 1.24 | Everything, in daily use |
-| Android emulator | 16 | 1.23 | The app's own screens and playback |
+| Android emulator (phone image) | 16 | 1.25 | Clean install, the app's own screens, BNT 1 and bTV |
 
 Other TVs are untested. The app needs Android 7.0 or newer. If you try it on another device, please add a row.
 
-## Install
+## Installing the app
 
-There is no download yet, so [build it](docs/installation.md) with JDK 17 or newer and the Android SDK:
+You need the TV's IP address, and a computer with [adb](https://developer.android.com/tools/adb).
 
-```sh
-./gradlew assembleRelease
-adb connect TV_IP:5555
-adb install -r app/build/outputs/apk/release/app-release.apk
-```
+1. [Turn on debugging on the TV](docs/installation.md#turning-on-debugging).
+2. Download `bg-live-tv.apk` from the [releases page](https://github.com/VasilKalchev/bg-live-tv/releases).
+3. Install it:
 
-TCL TVs need [one more step](docs/installation.md#tcl-tvs) for the channels in the TV's own app.
+   ```sh
+   adb connect TV_IP:5555
+   adb install -r bg-live-tv.apk
+   ```
+
+4. Open BG live TV on the TV. The first channel starts.
+
+On a TCL TV, [one more step](docs/installation.md#adding-the-channels-on-a-tcl-tv) adds the channels to the TV's own app. To
+build the app yourself, see [Building from source](docs/installation.md#building-from-source).
 
 ## Documentation
 
 | | |
 | --- | --- |
 | [Usage](docs/usage.md) | The remote, the settings, the TV's channel list, Home Assistant, common problems |
-| [Installation](docs/installation.md) | Build, install and update |
+| [Installation](docs/installation.md) | Install, update, build and release |
 | [Architecture](docs/architecture.md) | Components, and what happens when you change the channel |
 | [Structure](docs/structure.md) | Where things are in the repository |
 | [Decisions](docs/decisions.md) | Why it is made this way |

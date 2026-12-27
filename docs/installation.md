@@ -1,55 +1,79 @@
 # Installation
 
-## Requirements
+## Turning on debugging
 
-- JDK 17 or newer
-- The Android SDK with platform 36, found through `ANDROID_HOME` or `sdk.dir` in `local.properties`
-- [adb](https://developer.android.com/tools/adb), and an Android TV with Android 7.0 or newer
+1. On the TV, open Settings > System > About and press OK on the build entry 7 times. This unlocks Developer options.
+2. In Settings > System > Developer options, turn on USB debugging or network debugging. Names differ between TVs.
+3. Find the TV's IP address in its network settings.
 
-Gradle comes with the repository. There is nothing else to configure, and there are no keys.
+## Installing and updating
 
-## Build
+You need an Android TV with Android 7.0 or newer, and [adb](https://developer.android.com/tools/adb) on a computer in the
+same network.
 
-```sh
-git clone https://github.com/VasilKalchev/bg-live-tv.git
-cd bg-live-tv
-./gradlew testDebugUnitTest assembleRelease
-```
-
-The APK is `app/build/outputs/apk/release/app-release.apk`. It is signed with your computer's debug key
-(`~/.android/debug.keystore`). Keep a copy of that file: an APK signed with another key can't update the app.
-
-## Install
-
-1. On the TV, turn on Developer options (press OK on the build entry in Settings > System > About 7 times) and then USB
-   or network debugging. Names differ between TVs.
-2. Find the TV's IP address in its network settings, then run:
+1. Download `bg-live-tv.apk` from the [releases page](https://github.com/VasilKalchev/bg-live-tv/releases).
+2. Connect and install. The first time, accept the debugging prompt on the TV:
 
    ```sh
    adb connect TV_IP:5555
-   adb install -r app/build/outputs/apk/release/app-release.apk
+   adb install -r bg-live-tv.apk
    ```
 
-3. Open BG live TV. The first channel should start, next to a card that explains the remote.
+3. Open BG live TV. The first channel starts, next to a card that explains the remote.
 
-To update, install the new APK the same way. The settings stay.
+To update, install the new APK the same way. Your settings stay. On the TCL C635, an update can restart the TV's Android,
+which takes about a minute.
 
-On the TCL C635, an update can restart the TV's Android, which takes about a minute.
-`INSTALL_FAILED_UPDATE_INCOMPATIBLE` means that the APK has another key: uninstall the app first, which also deletes its
-settings.
+If adb reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the installed app has another signing key. Uninstall it first, which
+also deletes its settings:
 
-## The TV's own channel app
+```sh
+adb uninstall io.github.vasilkalchev.bglivetv
+```
 
-Optional. The app offers its channels to the TV through Android's TV Input Framework. TV makers choose whether their
-channel app shows them.
+## Adding the channels to the TV's own app
 
-### TCL TVs
+This is optional. BG live TV offers its channels to the TV through Android's TV Input Framework. The TV maker decides
+whether the TV's channel app shows them.
 
-1. TCL stops apps from starting in the background, which gives a black screen or "unable to play this channel". Allow it
-   once. It survives updates, but not a new install:
+### Adding the channels on a TCL TV
+
+1. TCL stops apps from starting in the background, which gives a black screen or "unable to play this channel". Allow BG
+   live TV to start. The permission survives updates, but you have to repeat this after an uninstall:
 
    ```sh
    adb shell cmd appops set io.github.vasilkalchev.bglivetv APP_AUTO_START allow
    ```
 
-2. Open Input > Streaming, select BG live TV and press OK.
+2. On the TV, open Input > Streaming, select BG live TV and press OK.
+
+## Building from source
+
+You need JDK 17 or newer and the Android SDK with platform 36. Set `ANDROID_HOME`, or `sdk.dir` in `local.properties`.
+
+```sh
+git clone https://github.com/VasilKalchev/bg-live-tv.git
+cd bg-live-tv
+./gradlew testDebugUnitTest assembleRelease
+adb install -r app/build/outputs/apk/release/bg-live-tv-release.apk
+```
+
+Your build is signed with your own debug key, so it can't update an app from the releases page. Uninstall that one first.
+
+## Making a release
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Put the release key's details in `keystore.properties` in the project root. Git ignores this file:
+
+   ```properties
+   storeFile=/path/to/release.jks
+   storePassword=...
+   keyAlias=...
+   keyPassword=...
+   ```
+
+3. Run `./gradlew testDebugUnitTest assembleRelease` and [test the APK on a device](testing.md#testing-on-a-device).
+4. Commit, then create a GitHub release with a tag such as `v1.25`. Attach the APK as `bg-live-tv.apk`.
+
+Back up the release key. Android accepts an update only with the same key, so a lost key means that everyone has to
+uninstall the app to get the next version.

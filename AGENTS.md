@@ -42,7 +42,8 @@ Needs JDK 17 or newer and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `loca
 Both have to pass. `lintDebug` is not a gate: it fails on Media3's opt-in markers and on genre constants. Don't add new
 kinds of errors.
 
-Release builds are signed with the local debug key, so an APK built on another computer doesn't install over yours.
+Published APKs are signed with the author's key. Your own builds use your debug key, so they don't install over a published
+one. `docs/installation.md` explains signing and releases.
 
 For changes to playback, keys or layout, also try the app on an Android TV or an Android TV emulator, and say in the
 pull request what you tried. `docs/testing.md` has a list. Add the device to "Tested on" in `README.md`, or update its

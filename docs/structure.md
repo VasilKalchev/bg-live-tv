@@ -22,4 +22,4 @@ gradle/, gradlew*             the Gradle wrapper
 The code is one package of about 30 files. The [code map](../app/src/main/java/io/github/vasilkalchev/bglivetv/AGENTS.md)
 says which file does what.
 
-Keep out of the repository: `local.properties`, signing keys, stream tokens and channel logos (the app downloads those).
+Keep these out of the repository: `local.properties`, `keystore.properties`, signing keys, stream tokens and channel logos (the app downloads those).

@@ -1,6 +1,6 @@
 # Usage
 
-## The remote
+## Using the remote
 
 | Button | With nothing open |
 | --- | --- |
@@ -16,14 +16,14 @@ and previous (channel), MENU (settings), GUIDE, INFO and subtitles. Nothing need
 In the controls, DOWN shows the other channels with recent pictures. The controls close after 8 seconds, except while
 paused.
 
-## Guide
+## Browsing the guide
 
 UP and DOWN choose a channel. LEFT and RIGHT choose now, or an hour between 19:00 and 23:00 today or tomorrow. OK goes to
 the channel's programmes, where OK switches to the one that is on or sets a reminder for a later one.
 
 Reminders only show while the app is open.
 
-## Settings
+## Changing the settings
 
 | Setting | Values |
 | --- | --- |
@@ -40,9 +40,9 @@ Reminders only show while the app is open.
 DW and France 24 are hidden at first, because they aren't Bulgarian. Once you hide or show any channel, the app keeps your
 own choice.
 
-## The TV's own channel app
+## Watching in the TV's own channel app
 
-See [Installation](installation.md#the-tvs-own-channel-app). The TV shows the same channels in the same order as the app.
+See [Installation](installation.md#adding-the-channels-to-the-tvs-own-app). The TV shows the same channels in the same order as the app.
 What works there depends on the TV. On a TCL:
 
 - Pause and rewind don't work, because TCL offers them only for its own tuner.
@@ -51,9 +51,9 @@ What works there depends on the TV. On a TCL:
   OK. Hiding a channel doesn't do this.
 - If a name or logo is wrong after a new install, restart the TV.
 
-## Home Assistant and adb
+## Tuning from Home Assistant or adb
 
-This opens the app on a channel. The name is the one in the channel list, and hidden channels don't work:
+To open the app on a channel, run this command. The name is the one in the channel list, and hidden channels don't work:
 
 ```sh
 adb shell "am start -a io.github.vasilkalchev.bglivetv.TUNE --es channel 'BNT 1'"
@@ -61,12 +61,12 @@ adb shell "am start -a io.github.vasilkalchev.bglivetv.TUNE --es channel 'BNT 1'
 
 Play, pause, next and previous work through the media controls. Next and previous change the channel.
 
-## Common problems
+## Fixing common problems
 
 | Problem | What to do |
 | --- | --- |
 | bTV doesn't start, the others do | An ad blocker in your network's DNS probably blocks `imasdk.googleapis.com`. Allow it |
 | Stuttering, or errors after pausing or rewinding | Set "Pause and rewind" to "Short" |
-| Black screen in TCL's channel app | Do [step 1 for TCL TVs](installation.md#tcl-tvs) |
+| Black screen in TCL's channel app | Do [step 1 for TCL TVs](installation.md#adding-the-channels-on-a-tcl-tv) |
 | No guide for a channel | It comes from free guide sites, which sometimes fail. The app tries again by itself |
 | The guide is old after a force stop | Open the app once. A force stop also cancels the regular download |
