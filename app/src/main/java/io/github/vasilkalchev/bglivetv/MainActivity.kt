@@ -97,6 +97,7 @@ class MainActivity : Activity() {
     private val refreshProgramme = Runnable { refreshProgramme() }
     private var http: DefaultHttpDataSource.Factory? = null
     private var dai: DaiSession? = null
+    private val freshPass = FreshPass()
     private val adWatcher by lazy { AdWatcher(this, { player }, ::onAdCheck) }
     private var adPlaying = false
     private var skipAds = true
@@ -574,7 +575,7 @@ class MainActivity : Activity() {
             .setReadTimeoutMs(15_000)
             .also { http = it }
         // Local files for timeshift, HTTP for direct playback.
-        val dataSource = DefaultDataSource.Factory(this, http)
+        val dataSource = DefaultDataSource.Factory(this, freshPass.wrap(http))
         // Always take the best variant (BNT 1/3: 720p) instead of adapting down.
         val trackSelector = DefaultTrackSelector(this).apply {
             setParameters(
@@ -609,6 +610,9 @@ class MainActivity : Activity() {
                             }
                         }
                     }
+
+                    override fun onTimelineChanged(timeline: Timeline, reason: Int) =
+                        freshPass.update(this@apply.currentManifest)
 
                     override fun onRenderedFirstFrame() = hideLogo()
 
