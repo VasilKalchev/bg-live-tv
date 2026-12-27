@@ -520,20 +520,22 @@ class MainActivity : Activity() {
         if (from != null) openControls(from) else if (player?.playWhenReady == false) showSeekBar() // still paused
     }
 
-    /** Keeps watching the same channel, with its new number. */
+    /** Keeps watching the same channel, with its new number, or the one after it if it was hidden. */
     private fun onNewOrder(order: List<Channel>) {
         if (order == channels) return
         val name = channels[current].name
         channels = order
-        current = channels.indexOfFirst { it.name == name }.coerceAtLeast(0)
         orderChanged = true
+        val index = channels.indexOfFirst { it.name == name }
+        if (index >= 0) current = index else loadChannel(current % channels.size, showBadge = false)
     }
 
     /** The TV's channel app and the media session number the channels too. */
     private fun publishOrder() {
         if (!orderChanged) return
         orderChanged = false
-        TvChannelSync.syncInBackground(this, updateChannels = true)
+        // On a TCL, showing a hidden channel again needs the source's setup.
+        TvChannelSync.syncInBackground(this, updateChannels = true) { main.post { checkHiddenTvChannels() } }
         mediaSession?.setQueue(sessionQueue())
         updateMediaSession()
     }
@@ -548,6 +550,7 @@ class MainActivity : Activity() {
             val hidden = TvChannelSync.hiddenChannels(this)
             val key = hidden.sorted().joinToString("|")
             val prefs = getPreferences(MODE_PRIVATE)
+            if (hidden.isEmpty()) prefs.edit().remove(PREF_HIDDEN_NOTICE).apply() // the next time is news again
             if (hidden.isEmpty() || prefs.getString(PREF_HIDDEN_NOTICE, null) == key) return@execute
             prefs.edit().putString(PREF_HIDDEN_NOTICE, key).apply()
             main.post {

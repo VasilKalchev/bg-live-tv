@@ -37,7 +37,7 @@
 
     <!-- Side panel. -->
     <string name="channels">Channels</string>
-    <string name="arrange_channels">Arrange channels</string>
+    <string name="arrange_channels">Arrange or hide channels</string>
     <string name="settings">Settings</string>
     <string name="setting_subtitles">Subtitles</string>
     <string name="setting_timeshift">Pause and rewind</string>
@@ -113,9 +113,11 @@
     <string name="speed_detail">OK goes back to normal speed.</string>
     <string name="hint_channels">"▲ ▼ channel  ·  OK plays it  ·  BACK returns"</string>
     <string name="hint_settings">"◀\uFE0E ▶\uFE0E change  ·  BACK returns"</string>
-    <string name="hint_order">"OK picks a channel up  ·  BACK returns"</string>
+    <string name="hint_order">"OK moves  ·  ◀\uFE0E ▶\uFE0E hide or show  ·  BACK returns"</string>
     <string name="hint_order_moving">"▲ ▼ move it  ·  OK puts it down"</string>
-    <string name="order_detail">The TV\'s channel list uses the same order.</string>
+    <string name="channel_shown">Shown</string>
+    <string name="channel_hidden">Hidden</string>
+    <string name="order_detail">The TV\'s channel list has the same order and channels.</string>
     <!-- The row on the home screen of the TV. -->
     <string name="home_row">On now</string>
 </resources>

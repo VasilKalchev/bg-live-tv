@@ -131,7 +131,7 @@ class BgTvInputService : TvInputService() {
             val name = context.contentResolver.query(
                 channelUri, arrayOf(TvContract.Channels.COLUMN_INTERNAL_PROVIDER_DATA), null, null, null,
             )?.use { c -> if (c.moveToFirst()) c.getBlob(0)?.let { String(it) } else null }
-            val found = TvChannelSync.tvChannels(context).firstOrNull { it.name == name }
+            val found = StreamResolver.channels.firstOrNull { it.name == name }
             if (found == null) {
                 Log.w(TAG, "unknown channel $channelUri ($name)")
                 return false

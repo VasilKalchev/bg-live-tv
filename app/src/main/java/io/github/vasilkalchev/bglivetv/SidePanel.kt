@@ -230,18 +230,23 @@ class SidePanel(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         }
     }
 
-    // ---- Order of the channels ----
+    // ---- Order of the channels, and which ones to hide ----
 
-    private var order: MutableList<Channel> = ArrayList()
+    private var order: MutableList<Channel> = ArrayList() // also the hidden ones
+    private var hidden: Set<String> = emptySet()
     private var moving = -1
     private var onOrder: (List<Channel>) -> Unit = {}
 
-    /** OK picks a channel up, UP and DOWN move it, OK puts it down. [onOrder] gets every new order. */
+    /**
+     * OK picks a channel up, UP and DOWN move it, OK puts it down. LEFT and RIGHT hide it or show it again.
+     * [onOrder] gets the visible channels after every change.
+     */
     fun openOrder(onOrder: (List<Channel>) -> Unit) {
         open(Page.ORDER, R.string.arrange_channels, R.string.hint_order)
         this.onOrder = onOrder
         moving = -1
-        order = ChannelOrder.channels(context).toMutableList()
+        order = ChannelOrder.all(context).toMutableList()
+        hidden = ChannelOrder.hidden(context)
         val preset = inflate(R.layout.setting_row)
         add(preset, onFocus = ::renderOrder) { nextPreset(1) }
         order.indices.forEach { i ->
@@ -262,9 +267,9 @@ class SidePanel(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         val presets = ChannelOrder.Preset.values()
         val next = presets[Math.floorMod((currentPreset()?.ordinal ?: -1) + direction, presets.size)]
         ChannelOrder.apply(context, next)
-        order = ChannelOrder.channels(context).toMutableList()
+        order = ChannelOrder.all(context).toMutableList()
         renderOrder()
-        onOrder(order.toList())
+        onOrder(ChannelOrder.channels(context))
     }
 
     private fun pickUp(i: Int) {
@@ -276,7 +281,16 @@ class SidePanel(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         moving = -1
         ChannelOrder.save(context, order)
         renderOrder()
-        onOrder(order.toList())
+        onOrder(ChannelOrder.channels(context))
+    }
+
+    private fun toggleHidden(channel: Channel) {
+        val next = if (channel.name in hidden) hidden - channel.name else hidden + channel.name
+        if (order.all { it.name in next }) return // one has to stay
+        hidden = next
+        ChannelOrder.saveHidden(context, hidden)
+        renderOrder()
+        onOrder(ChannelOrder.channels(context))
     }
 
     private fun move(delta: Int) {
@@ -298,12 +312,21 @@ class SidePanel(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         val arrows = if (preset.isSelected) VISIBLE else INVISIBLE
         preset.findViewById<View>(R.id.less).visibility = arrows
         preset.findViewById<View>(R.id.more).visibility = arrows
+        var number = 0 // hidden channels have none
         order.forEachIndexed { i, channel ->
             val row = rows.getChildAt(1 + i) ?: return
+            val shown = channel.name !in hidden
             row.isActivated = i == moving
-            row.findViewById<TextView>(R.id.number).setTextIfNew("${i + 1}")
+            row.findViewById<TextView>(R.id.number).setTextIfNew(if (shown) "${++number}" else "")
+            for (id in listOf(R.id.logo, R.id.title)) row.findViewById<View>(id).alpha = if (shown || row.isSelected) 1f else 0.5f
+            val canHide = row.isSelected && moving < 0
+            row.findViewById<TextView>(R.id.value).apply {
+                setText(if (shown) R.string.channel_shown else R.string.channel_hidden)
+                visibility = if (canHide || !shown) VISIBLE else GONE
+            }
+            for (id in listOf(R.id.less, R.id.more)) row.findViewById<View>(id).visibility = if (canHide) VISIBLE else GONE
             row.findViewById<TextView>(R.id.title).setTextIfNew(channel.name)
-            row.findViewById<View>(R.id.move).visibility = if (i == moving) VISIBLE else INVISIBLE
+            row.findViewById<View>(R.id.move).visibility = if (i == moving) VISIBLE else GONE
             val logo = row.findViewById<ImageView>(R.id.logo)
             if (logo.tag != channel.name) {
                 logo.tag = channel.name
@@ -327,7 +350,10 @@ class SidePanel(context: Context, attrs: AttributeSet?) : FrameLayout(context, a
         if (!down || moving >= 0) return true
         val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
         val focus = rows.focusedChild
-        if (page == Page.ORDER && focus === rows.getChildAt(0)) nextPreset(direction)
+        if (page == Page.ORDER) {
+            val row = rows.indexOfChild(focus)
+            if (row == 0) nextPreset(direction) else order.getOrNull(row - 1)?.let(::toggleHidden)
+        }
         if (page == Page.SETTINGS) {
             settings.firstOrNull { it.second === focus }?.first?.adjust?.invoke(direction)
             refresh()

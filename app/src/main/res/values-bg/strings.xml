@@ -30,7 +30,7 @@
     <string name="tv_channels_hidden">Списъкът с канали на телевизора още не показва тези канали.\nЗа да ги добавите: Input &gt; Streaming, изберете BG live TV и натиснете OK.</string>
 
     <string name="channels">Канали</string>
-    <string name="arrange_channels">Подреждане на каналите</string>
+    <string name="arrange_channels">Подреждане и скриване на канали</string>
     <string name="settings">Настройки</string>
     <string name="setting_subtitles">Субтитри</string>
     <string name="setting_timeshift">Пауза и превъртане</string>
@@ -102,8 +102,10 @@
     <string name="speed_detail">OK връща нормалната скорост.</string>
     <string name="hint_channels">"▲ ▼ канал  ·  OK го пуска  ·  BACK връща"</string>
     <string name="hint_settings">"◀\uFE0E ▶\uFE0E промяна  ·  BACK връща"</string>
-    <string name="hint_order">"OK хваща канал  ·  BACK връща"</string>
+    <string name="hint_order">"OK мести  ·  ◀\uFE0E ▶\uFE0E скриват  ·  BACK връща"</string>
     <string name="hint_order_moving">"▲ ▼ местят канала  ·  OK го пуска на място"</string>
-    <string name="order_detail">Списъкът с канали на телевизора е в същия ред.</string>
+    <string name="channel_shown">Показан</string>
+    <string name="channel_hidden">Скрит</string>
+    <string name="order_detail">Списъкът на телевизора е със същия ред и канали.</string>
     <string name="home_row">Сега по телевизията</string>
 </resources>

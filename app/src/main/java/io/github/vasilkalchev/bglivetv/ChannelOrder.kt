@@ -4,25 +4,46 @@ import android.content.Context
 import androidx.annotation.StringRes
 
 /**
- * The user's channel order, shared by the app's lists and the TV's channel list.
+ * The user's channel order and hidden channels, shared by the app's lists and the TV's channel list.
  * Saved as channel names, so it survives app updates: channels the order doesn't mention yet
  * (added by an update) go at the end in their default order, and removed ones are dropped.
  */
 object ChannelOrder {
     private const val PREFS = "channel_order"
     private const val PREF_NAMES = "names"
+    private const val PREF_HIDDEN = "hidden"
 
     enum class Preset(@StringRes val label: Int) {
         DEFAULT(R.string.order_default),
         ALPHABETICAL(R.string.order_alphabetical),
     }
 
-    fun channels(context: Context): List<Channel> {
-        val saved = prefs(context).getString(PREF_NAMES, null)?.split('\n') ?: return StreamResolver.channels
-        val byName = StreamResolver.channels.associateBy { it.name }
-        val ordered = saved.mapNotNull { byName[it] }
-        return ordered + StreamResolver.channels.filter { it !in ordered }
+    /** The channels to show, in the user's order. Never empty. */
+    fun channels(context: Context): List<Channel> = visible(all(context), hidden(context))
+
+    /** Also the hidden ones. */
+    fun all(context: Context): List<Channel> =
+        ordered(StreamResolver.channels, prefs(context).getString(PREF_NAMES, null)?.split('\n').orEmpty())
+
+    /** Names of the channels the user hid. */
+    fun hidden(context: Context): Set<String> =
+        prefs(context).getString(PREF_HIDDEN, null)?.split('\n')?.toSet().orEmpty()
+
+    fun saveHidden(context: Context, names: Set<String>) {
+        prefs(context).edit().apply {
+            if (names.isEmpty()) remove(PREF_HIDDEN) else putString(PREF_HIDDEN, names.joinToString("\n"))
+        }.apply()
     }
+
+    fun ordered(all: List<Channel>, saved: List<String>): List<Channel> {
+        val byName = all.associateBy { it.name }
+        val ordered = saved.mapNotNull { byName[it] }
+        return ordered + all.filter { it !in ordered }
+    }
+
+    /** All of them if none would be left, which an update that removes channels can cause. */
+    fun visible(all: List<Channel>, hidden: Set<String>): List<Channel> =
+        all.filter { it.name !in hidden }.ifEmpty { all }
 
     fun isCustom(context: Context) = prefs(context).contains(PREF_NAMES)
 

@@ -66,7 +66,7 @@ object TvChannelSync {
     fun inputId(context: Context): String =
         TvContract.buildInputId(ComponentName(context, BgTvInputService::class.java))
 
-    /** Channels the TV input can play, in the user's order ([ChannelOrder]). */
+    /** The channels the TV lists, in the user's order and without the hidden ones ([ChannelOrder]). */
     fun tvChannels(context: Context) = ChannelOrder.channels(context)
 
     /**
