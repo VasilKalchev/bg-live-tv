@@ -24,6 +24,9 @@ same network.
 To update, install the new APK the same way. Your settings stay. On the TCL C635, an update can restart the TV's Android,
 which takes about a minute.
 
+[Obtainium](https://github.com/ImranR98/Obtainium) can check for updates and install them on the TV without a computer. Add
+`https://github.com/VasilKalchev/bg-live-tv` as an app in it. This is not tested with BG live TV yet.
+
 If adb reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the installed app has another signing key. Uninstall it first, which
 also deletes its settings:
 

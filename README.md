@@ -57,6 +57,9 @@ You need the TV's IP address, and a computer with [adb](https://developer.androi
 
 4. Open BG live TV on the TV. The first channel starts.
 
+To get updates without a computer, add `https://github.com/VasilKalchev/bg-live-tv` as an app in
+[Obtainium](https://github.com/ImranR98/Obtainium). This is not tested with BG live TV yet.
+
 On a TCL TV, [one more step](docs/installation.md#adding-the-channels-on-a-tcl-tv) adds the channels to the TV's own app. To
 build the app yourself, see [Building from source](docs/installation.md#building-from-source).
 
@@ -73,6 +76,7 @@ build the app yourself, see [Building from source](docs/installation.md#building
 | [AGENTS.md](AGENTS.md) | Principles and rules for contributors and their coding agents |
 
 Made with Kotlin, Android Views and [Media3](https://developer.android.com/media/media3). bTV's ads use Google's IMA SDK.
+Much of the code was written with AI tools.
 
 ## License
 
