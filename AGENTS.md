@@ -8,6 +8,7 @@ More detail for the part you are changing:
 - `app/src/main/java/io/github/vasilkalchev/bglivetv/AGENTS.md`: code map, streams, players, TCL quirks
 - `app/src/main/res/AGENTS.md`: texts in two languages, layouts, colors
 - `app/src/test/AGENTS.md`: what to test and how
+- `docs/`: architecture, decisions, usage, testing
 
 ## Principles
 
@@ -20,13 +21,13 @@ More detail for the part you are changing:
    happened and what the viewer can do, in plain words. Causes and codes go in the log and the technical details.
 5. **Both languages are first class.** Bulgarian is the default and English is a setting. Texts fit in both.
 6. **Bulgarian channels first.** Other channels are allowed, but hidden until the viewer shows them.
-7. **Free and open streams only.** Nothing that needs an account, a subscription or breaking DRM.
 
 ## Choices to keep
 
 - Kotlin and Android Views with Media3. No Compose, Leanback library or dependency injection framework.
 - Few dependencies. Ask before adding one.
 - Android 7.0 (API 24) and newer. Newer APIs need a version check.
+- The recording behind long rewinding (`TimeshiftRecorder`) is unfinished. Don't build more on it before it is solid.
 - At most two players at a time: the channel, and a silent one for the pictures of the other channels.
 - No accounts, analytics or server of our own.
 
@@ -44,7 +45,8 @@ kinds of errors.
 Release builds are signed with the local debug key, so an APK built on another computer doesn't install over yours.
 
 For changes to playback, keys or layout, also try the app on an Android TV or an Android TV emulator, and say in the
-pull request what you tried. bTV needs Google's ad servers, which ad blocking DNS stops. For an emulator,
+pull request what you tried. `docs/testing.md` has a list. Add the device to "Tested on" in `README.md`, or update its
+row. bTV needs Google's ad servers, which ad blocking DNS stops. For an emulator,
 `-dns-server 1.1.1.1` gets around that.
 
 ## Changes
@@ -54,7 +56,6 @@ pull request what you tried. bTV needs Google's ad servers, which ad blocking DN
 - Don't guess about streams, guide IDs or TVs. Check, and say what you could not check.
 - Commit subjects say what changes for the viewer, such as "Fix bTV's ad counter flickering during a break". The body
   explains the cause.
-- No AI attribution or session links in commits and pull requests.
-- Plain, short English in code, comments and docs, without em-dashes.
+- Plain, short English in code, comments and docs.
 - No personal data, home network addresses, keys or tokens in the repository.
-- Update the `AGENTS.md` next to the code when a change makes it wrong.
+- Update the `AGENTS.md` next to the code, `README.md` and `docs/` when a change makes them wrong.

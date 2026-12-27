@@ -1,0 +1,75 @@
+# BG live TV
+
+An Android TV app that plays free Bulgarian channels from the broadcasters' own web streams, in one place and with one
+remote. Without it, each channel lives on its own website.
+
+![The controls: programme, timeline, Pause, Channels, Guide, Subtitles and Settings](docs/screenshots/controls.png)
+
+- 20 channels, among them BNT 1 to 4, bTV, Nova, Bulgaria ON AIR and Euronews Bulgaria. DW and France 24 are hidden
+  until you show them.
+- Guide for today and tomorrow, with reminders.
+- Pause, rewind and playback speed. **[Long rewinding needs work](#known-problems).**
+- Automatic subtitles on BNT 1. Quieter or skipped ads on bTV.
+- The channels also show in the TV's own channel app and on the home screen, if the TV supports it.
+- Bulgarian and English. No account, no tracking of its own.
+
+| Channels | Guide |
+| --- | --- |
+| ![The channel list with what is on now](docs/screenshots/channels.png) | ![The guide: every channel, and one channel's programmes](docs/screenshots/guide.png) |
+
+| Settings | Arrange or hide channels |
+| --- | --- |
+| ![The settings](docs/screenshots/settings.png) | ![The channel order, with DW and France 24 hidden](docs/screenshots/arrange.png) |
+
+The app is in Bulgarian at first. English is in the settings, under "Език (Language)". The video is black in these
+pictures because the TV leaves it out of screenshots.
+
+## Known problems
+
+- **The recording that lets you rewind needs work.** Broadcasters keep little video (BNT about 30 seconds), so the app
+  records the channel you are watching to the TV's storage, 30 minutes by default and up to 180. Treat this as
+  unfinished. If a channel stutters or fails, set "Pause and rewind" to "Short" in the settings, which turns the
+  recording off. Help with [`TimeshiftRecorder.kt`](app/src/main/java/io/github/vasilkalchev/bglivetv/TimeshiftRecorder.kt)
+  is welcome.
+- bTV isn't recorded. It rewinds within what its own stream keeps, and that can fail during a long ad break.
+- Streams belong to the broadcasters and can stop or move at any time.
+
+## Tested on
+
+| Device | Android | App | What was tested |
+| --- | --- | --- | --- |
+| TCL C635 (Google TV) | 11 | 1.24 | Everything, in daily use |
+| Android emulator | 16 | 1.23 | The app's own screens and playback |
+
+Other TVs are untested. The app needs Android 7.0 or newer. If you try it on another device, please add a row.
+
+## Install
+
+There is no download yet, so [build it](docs/installation.md) with JDK 17 or newer and the Android SDK:
+
+```sh
+./gradlew assembleRelease
+adb connect TV_IP:5555
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+TCL TVs need [one more step](docs/installation.md#tcl-tvs) for the channels in the TV's own app.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Usage](docs/usage.md) | The remote, the settings, the TV's channel list, Home Assistant, common problems |
+| [Installation](docs/installation.md) | Build, install and update |
+| [Architecture](docs/architecture.md) | Components, and what happens when you change the channel |
+| [Structure](docs/structure.md) | Where things are in the repository |
+| [Decisions](docs/decisions.md) | Why it is made this way |
+| [Testing](docs/testing.md) | Unit tests, and what to check on a TV |
+| [AGENTS.md](AGENTS.md) | Principles and rules for contributors and their coding agents |
+
+Made with Kotlin, Android Views and [Media3](https://developer.android.com/media/media3). bTV's ads use Google's IMA SDK.
+
+## License
+
+MIT, see [LICENSE](LICENSE). It covers this code, not the streams, channel names and logos, which belong to the
+broadcasters. The app is not affiliated with them.

@@ -41,6 +41,14 @@ start with a comment that explains them. Read that before changing one.
 - bTV's segment addresses expire after about a minute. `FreshPass` works around that, but not while a break of over a
   minute is on air.
 
+## Guide
+
+- City TV, DSTV and Euronews BG get their guide only from open-epg, about a day ahead. If they go empty, it probably
+  renamed its file or IDs again, as in 2026: see open-epg.com/app/guides.php.
+- TV1 has no genres or posters, because its sources disagree on the schedule.
+- `France24.bg` is the French channel's guide. Ours is the English channel, whose guide is in open-epg's Dutch file.
+- If all sources go away, bnt.bg/program/bnt1 to bnt4 has 10 days of BNT's schedule in the HTML.
+
 ## Keys
 
 With nothing open: UP and DOWN change the channel, LEFT and RIGHT seek, OK opens the controls with Pause selected, digits
@@ -49,10 +57,14 @@ close by themselves, a press still belongs to them.
 
 ## TVs
 
-Only a TCL C635 and emulators have run the app. Keep TCL workarounds behind `TvChannelSync.isTcl`.
+The devices that were tested are in `README.md`. Keep TCL workarounds behind `TvChannelSync.isTcl`.
 
 - TCL's channel app gets our channels through Android's TV Input Framework. Other makers may not show them at all.
 - It hides channels that its source setup hasn't seen. `TvChannelSync` then recreates all of them, and the viewer has to
   run the setup again.
 - It offers pause and rewind only for its own tuner, so `onTimeShift*` in `BgTvInputService` would never be called.
+- It blocks the TV input while our app isn't running, until the `APP_AUTO_START` app op is allowed (`docs/installation.md`).
+- Channel IDs in `content://android.media.tv/channel/<id>` don't follow the order of the list. To find them, look for
+  `setCurrentChannelAndNotify` in the log of `com.tcl.tv`.
+- It opens its own menu on the GUIDE key, so the app never gets it.
 - It ignores the subtitles button and never shows the "Open in BG live TV" card for our channels.
