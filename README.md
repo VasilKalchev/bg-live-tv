@@ -37,7 +37,7 @@ The app starts in Bulgarian. To switch to English, open "Настройки" and
 
 | Device | Android | App | What was tested |
 | --- | --- | --- | --- |
-| TCL C635 (Google TV) | 11 | 1.24 | Everything, in daily use |
+| TCL C635 (Google TV) | 11 | 1.25 | Everything, in daily use |
 | Android emulator (phone image) | 16 | 1.25 | Clean install, the app's own screens, BNT 1 and bTV |
 
 Other TVs are untested. The app needs Android 7.0 or newer. If you try it on another device, please add a row.
