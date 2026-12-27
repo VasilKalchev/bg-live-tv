@@ -17,5 +17,16 @@ class ChannelOrderTest {
         ChannelOrder.visible(all, setOf(names[1], names[2], "Gone")).map { it.name },
     )
 
+    @Test fun foreignChannelsAreHiddenUntilTheUserChooses() {
+        assertEquals(ChannelOrder.HIDDEN_BY_DEFAULT, ChannelOrder.parseHidden(null))
+        assertEquals(emptySet<String>(), ChannelOrder.parseHidden(""))
+        assertEquals(setOf("DW", "bTV"), ChannelOrder.parseHidden("DW\nbTV"))
+    }
+
+    @Test fun channelsHiddenByDefaultExist() = assertEquals(
+        ChannelOrder.HIDDEN_BY_DEFAULT,
+        StreamResolver.channels.map { it.name }.toSet().intersect(ChannelOrder.HIDDEN_BY_DEFAULT),
+    )
+
     @Test fun neverHidesEverything() = assertEquals(all, ChannelOrder.visible(all, names.toSet()))
 }

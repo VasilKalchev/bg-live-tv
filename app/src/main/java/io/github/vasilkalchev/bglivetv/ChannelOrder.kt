@@ -13,6 +13,9 @@ object ChannelOrder {
     private const val PREF_NAMES = "names"
     private const val PREF_HIDDEN = "hidden"
 
+    /** The channels that aren't Bulgarian, hidden until the user shows them. */
+    val HIDDEN_BY_DEFAULT = setOf("DW", "France 24")
+
     enum class Preset(@StringRes val label: Int) {
         DEFAULT(R.string.order_default),
         ALPHABETICAL(R.string.order_alphabetical),
@@ -25,14 +28,15 @@ object ChannelOrder {
     fun all(context: Context): List<Channel> =
         ordered(StreamResolver.channels, prefs(context).getString(PREF_NAMES, null)?.split('\n').orEmpty())
 
-    /** Names of the channels the user hid. */
-    fun hidden(context: Context): Set<String> =
-        prefs(context).getString(PREF_HIDDEN, null)?.split('\n')?.toSet().orEmpty()
+    /** Names of the hidden channels: [HIDDEN_BY_DEFAULT] until the user hides or shows one. */
+    fun hidden(context: Context): Set<String> = parseHidden(prefs(context).getString(PREF_HIDDEN, null))
+
+    /** An empty [saved] means that the user shows every channel. */
+    fun parseHidden(saved: String?): Set<String> =
+        saved?.split('\n')?.filter { it.isNotEmpty() }?.toSet() ?: HIDDEN_BY_DEFAULT
 
     fun saveHidden(context: Context, names: Set<String>) {
-        prefs(context).edit().apply {
-            if (names.isEmpty()) remove(PREF_HIDDEN) else putString(PREF_HIDDEN, names.joinToString("\n"))
-        }.apply()
+        prefs(context).edit().putString(PREF_HIDDEN, names.joinToString("\n")).apply()
     }
 
     fun ordered(all: List<Channel>, saved: List<String>): List<Channel> {
