@@ -29,8 +29,8 @@ flowchart LR
      It has a token that expires.
    - bTV: `DaiSession` starts a Google ad insertion session.
    - The rest: a fixed address.
-3. With "Pause and rewind" on, `TimeshiftRecorder` downloads the video segments and writes a local HLS playlist, which the
-   player opens once two segments are there. With it off, and always for bTV, the player opens the stream itself.
+3. With "Pause and rewind" set to a length, `TimeshiftRecorder` downloads the video segments and writes a local HLS playlist, which the
+   player opens once two segments are there. With "Short", the default, and always for bTV, the player opens the stream itself.
 4. After the first picture, `StreamCache` finds the addresses of the next and previous channels, so they start faster.
 
 Every load gets a number, and results for an older one are dropped. That makes fast channel changes safe.

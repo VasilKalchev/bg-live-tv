@@ -84,7 +84,7 @@ class MainActivity : Activity() {
     private var tokenExpiresAtMs = 0L
     private var lastError: String? = null // while the error message shows, for the stats overlay
 
-    private var timeshiftEnabled = true
+    private var timeshiftEnabled = false
     private var bufferMinutes = DEFAULT_BUFFER_MINUTES
     private var speed = 1f
     private var subtitlesEnabled = false
@@ -210,7 +210,8 @@ class MainActivity : Activity() {
                 ?.let { old -> channels.indexOfFirst { it.name == old } }?.takeIf { it >= 0 }
             ?: 0
         statsVisible = prefs.getBoolean(PREF_STATS, false)
-        timeshiftEnabled = prefs.getBoolean(PREF_TIMESHIFT, true)
+        // Off until the viewer picks a length: the recording needs work.
+        timeshiftEnabled = prefs.getBoolean(PREF_TIMESHIFT, false)
         bufferMinutes = prefs.getInt(PREF_BUFFER, DEFAULT_BUFFER_MINUTES)
         subtitlesEnabled = prefs.getBoolean(PREF_SUBTITLES, false)
         skipAds = prefs.getBoolean(PREF_SKIP_ADS, true)

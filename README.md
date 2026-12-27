@@ -27,9 +27,9 @@ pictures because the TV leaves it out of screenshots.
 ## Known problems
 
 - **The recording that lets you rewind needs work.** Broadcasters keep little video (BNT about 30 seconds), so the app
-  records the channel you are watching to the TV's storage, 30 minutes by default and up to 180. Treat this as
-  unfinished. If a channel stutters or fails, set "Pause and rewind" to "Short" in the settings, which turns the
-  recording off. Help with [`TimeshiftRecorder.kt`](app/src/main/java/io/github/vasilkalchev/bglivetv/TimeshiftRecorder.kt)
+  can record the channel you are watching to the TV's storage, up to 180 minutes. Treat this as unfinished. It is off
+  until you choose a length under "Pause and rewind" in the settings. If a channel then stutters or fails, set it back to
+  "Short". Help with [`TimeshiftRecorder.kt`](app/src/main/java/io/github/vasilkalchev/bglivetv/TimeshiftRecorder.kt)
   is welcome.
 - bTV isn't recorded. It rewinds within what its own stream keeps, and that can fail during a long ad break.
 - Streams belong to the broadcasters and can stop or move at any time.

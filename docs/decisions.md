@@ -3,7 +3,7 @@
 | Decision | Why | Cost |
 | --- | --- | --- |
 | Play the broadcasters' own streams | Free, and no server to run or pay for | They change without notice, so each channel can break |
-| Record on the TV for long rewinding | BNT keeps about 30 seconds of video | Uses storage, and starts only when you switch to the channel. [Needs work](../README.md#known-problems) |
+| Record on the TV for long rewinding | BNT keeps about 30 seconds of video | Uses storage, and starts only when you switch to the channel. Off by default, because it [needs work](../README.md#known-problems) |
 | Android Views, one activity | The video never stops when a screen opens, and few views cost little on slow TVs | `MainActivity` is big |
 | No Leanback library | The player, panels and guide are custom, over a playing video | Focus and keys are our own work |
 | OK opens the controls, a second OK pauses | Everything can be found with one button. Google's TV guidelines ask for one OK to pause | One more press to pause |

@@ -28,7 +28,7 @@ Reminders only show while the app is open.
 | Setting | Values |
 | --- | --- |
 | Subtitles | BNT 1 only. Made automatically by BNT, so with mistakes |
-| Pause and rewind | "Short" is only what the channel keeps. 5 to 180 minutes (30 by default) records to the TV's storage, about 0.6 GB for 30 minutes. This recording [needs work](../README.md#known-problems) |
+| Pause and rewind | "Short" (default) is only what the channel keeps. 5 to 180 minutes records to the TV's storage, about 0.6 GB for 30 minutes. This recording [needs work](../README.md#known-problems) |
 | Skip ads (bTV) | On by default. Needs you to be a few minutes behind live, because ads on air can't be skipped |
 | Ad volume (bTV) | Normal, 50%, 25% (default) or muted |
 | Speed | 0.25x to 2x. Goes back to 1x when you catch up with live |
