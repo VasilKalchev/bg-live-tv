@@ -1296,7 +1296,8 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { player?.pause(); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-30_000); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { goLive(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { switchBy(1); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { switchBy(-1); return true }
             KeyEvent.KEYCODE_INFO -> {
                 if (!panel.isOpen && !bar.controlsOpen) showChannelBar()
                 return true
